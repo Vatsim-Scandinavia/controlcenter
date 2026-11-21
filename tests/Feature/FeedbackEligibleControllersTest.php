@@ -8,6 +8,7 @@ use App\Helpers\VatsimRating;
 use App\Livewire\FeedbackTable;
 use App\Models\Area;
 use App\Models\AtcActivity;
+use App\Models\Feedback;
 use App\Models\Training;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -136,5 +137,72 @@ class FeedbackEligibleControllersTest extends TestCase
         $visitor = $this->makeVisitor(atcActive: false);
 
         $this->assertFalse(User::getFeedbackEligibleControllers()->contains('id', $visitor->id));
+    }
+
+    #[Test]
+    public function submitting_feedback_for_a_visitor_with_no_activity_fails_validation(): void
+    {
+        $visitor = $this->makeVisitor(atcActive: false);
+        $submitter = User::factory()->create();
+
+        $response = $this->actingAs($submitter)->post(route('feedback.store'), [
+            'controller' => $visitor->id,
+            'feedback' => 'Great handoffs today.',
+        ]);
+
+        $response->assertSessionHasErrors('controller');
+    }
+
+    #[Test]
+    public function submitting_feedback_for_a_non_controller_fails_validation(): void
+    {
+        $bystander = User::factory()->create(['rating' => VatsimRating::OBS, 'division' => 'ZZZZ']);
+        $submitter = User::factory()->create();
+
+        $response = $this->actingAs($submitter)->post(route('feedback.store'), [
+            'controller' => $bystander->id,
+            'feedback' => 'Great handoffs today.',
+        ]);
+
+        $response->assertSessionHasErrors('controller');
+        $this->assertDatabaseMissing('feedback', [
+            'reference_user_id' => $bystander->id,
+        ]);
+    }
+
+    #[Test]
+    public function editing_feedback_to_reference_a_non_controller_fails_validation(): void
+    {
+        $area = Area::factory()->create();
+        $moderator = $this->moderatorFor($area);
+
+        $feedback = Feedback::factory()->uncorrelated()->create(['area_id' => $area->id]);
+        $bystander = User::factory()->create(['rating' => VatsimRating::OBS, 'division' => 'ZZZZ']);
+
+        $response = $this->actingAs($moderator)->patch(route('feedback.update', $feedback), [
+            'controller' => $bystander->id,
+            'position' => '',
+        ]);
+
+        $response->assertSessionHasErrors('controller');
+    }
+
+    #[Test]
+    public function editing_feedback_keeps_a_controller_who_is_no_longer_eligible(): void
+    {
+        $area = Area::factory()->create();
+        $moderator = $this->moderatorFor($area);
+        $formerController = User::factory()->create(['rating' => VatsimRating::C1, 'division' => 'ZZZZ']);
+        $feedback = Feedback::factory()->uncorrelated()->create([
+            'area_id' => $area->id,
+            'reference_user_id' => $formerController->id,
+        ]);
+
+        $response = $this->actingAs($moderator)->patch(route('feedback.update', $feedback), [
+            'controller' => $formerController->id,
+            'position' => '',
+        ]);
+
+        $response->assertSessionDoesntHaveErrors('controller');
     }
 }
