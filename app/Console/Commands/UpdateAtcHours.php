@@ -127,7 +127,10 @@ class UpdateAtcHours extends Command
     }
 
     /**
-     * Check if active members should keep their active status
+     * Check if active members should keep their active status.
+     *
+     * A Visitor's first sync in an area doubles as their activation, so their
+     * row is created active with a short grace period to log hours.
      *
      * @param  Collection<string>  $divisionCallsignPrefixes
      * @return null
@@ -137,8 +140,9 @@ class UpdateAtcHours extends Command
         $this->info('Updating ATC hours for member: ' . $member->id);
 
         $periodStart = Carbon::now()->subMonths($this->qualificationPeriod);
+        $areas = Area::all()->filter(fn (Area $area): bool => $member->tracksAtcActivityInArea($area->id));
 
-        foreach (Area::all() as $area) {
+        foreach ($areas as $area) {
             $sessionsInArea = $sessions
                 ->filter(fn ($session) => Vatsim::isDivisionCallsign($session->callsign, $divisionCallsignPrefixes[$area->id]));
 
@@ -175,13 +179,20 @@ class UpdateAtcHours extends Command
                 $activity->hours_in_period = $hoursInPeriod;
                 $activity->save();
             } catch (ModelNotFoundException $e) {
-                if ($hoursActiveInArea > 0) {
-                    AtcActivity::create([
-                        'user_id' => $member->id,
-                        'area_id' => $area->id,
-                        'hours' => $hoursActiveInArea,
-                        'last_online' => $lastConnection,
+                $attributes = [
+                    'user_id' => $member->id,
+                    'area_id' => $area->id,
+                    'hours' => $hoursActiveInArea,
+                    'last_online' => $lastConnection,
+                ];
+
+                if (! $member->isMember()) {
+                    AtcActivity::create($attributes + [
+                        'atc_active' => true,
+                        'start_of_grace_period' => AtcActivity::visitorGracePeriodStart(),
                     ]);
+                } elseif ($hoursActiveInArea > 0) {
+                    AtcActivity::create($attributes);
                 }
             }
         }
