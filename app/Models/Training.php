@@ -6,6 +6,7 @@ use App\Helpers\InterestStatus;
 use App\Helpers\LogName;
 use App\Helpers\TrainingStatus;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,11 @@ use Spatie\Activitylog\Support\LogOptions;
 class Training extends Model
 {
     use HasFactory;
+
+    /**
+     * How many days a completed training still counts as recently completed.
+     */
+    private const RECENTLY_COMPLETED_DAYS = 7;
 
     /**
      * Idle activity log options not used until LogsActivity is used.
@@ -149,6 +155,65 @@ class Training extends Model
     public function getInlineMentors(): string
     {
         return $this->mentors->pluck('name')->implode(' & ');
+    }
+
+    /**
+     * The lowest status that counts as an active training.
+     *
+     * @param  bool  $includeWaiting  whether trainings still in the queue count as active
+     */
+    private static function activeMinStatus(bool $includeWaiting = false): TrainingStatus
+    {
+        return $includeWaiting ? TrainingStatus::IN_QUEUE : TrainingStatus::PRE_TRAINING;
+    }
+
+    /**
+     * Trainings that are active.
+     *
+     * @param  Builder<self>  $query
+     * @param  bool  $includeWaiting  whether trainings still in the queue count as active
+     */
+    public function scopeActive(Builder $query, bool $includeWaiting = false): void
+    {
+        $query->where('status', '>=', self::activeMinStatus($includeWaiting)->value);
+    }
+
+    /**
+     * Trainings completed within the last RECENTLY_COMPLETED_DAYS days.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeRecentlyCompleted(Builder $query): void
+    {
+        $query->where('status', TrainingStatus::COMPLETED->value)
+            ->where('closed_at', '>', self::recentlyCompletedCutoff());
+    }
+
+    /**
+     * Whether the training is active.
+     *
+     * @param  bool  $includeWaiting  whether trainings still in the queue count as active
+     */
+    public function isActive(bool $includeWaiting = false): bool
+    {
+        return $this->status->isGreaterThanOrEqual(self::activeMinStatus($includeWaiting));
+    }
+
+    /**
+     * Whether the training was completed within the last RECENTLY_COMPLETED_DAYS days.
+     */
+    public function isRecentlyCompleted(): bool
+    {
+        return $this->status === TrainingStatus::COMPLETED
+            && $this->closed_at?->greaterThan(self::recentlyCompletedCutoff()) === true;
+    }
+
+    /**
+     * The moment after which a completed training counts as recently completed.
+     */
+    private static function recentlyCompletedCutoff(): Carbon
+    {
+        return Carbon::now()->subDays(self::RECENTLY_COMPLETED_DAYS);
     }
 
     /**

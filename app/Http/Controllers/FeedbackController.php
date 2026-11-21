@@ -27,7 +27,7 @@ class FeedbackController extends Controller
         }
 
         $positions = Position::all();
-        $controllers = User::getActiveAtcMembers();
+        $controllers = User::getControllersAllowedToControlOnline();
 
         return view('feedback.create', compact('positions', 'controllers'));
     }

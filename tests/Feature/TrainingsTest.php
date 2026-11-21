@@ -1704,4 +1704,32 @@ class TrainingsTest extends TestCase
                 $s1->name . '</span> part completed',
             ], false);
     }
+
+    #[Test]
+    public function recently_completed_covers_trainings_completed_in_the_last_week(): void
+    {
+        $user = User::factory()->create();
+        $recent = Training::factory()->create(['user_id' => $user->id, 'status' => TrainingStatus::COMPLETED, 'closed_at' => now()->subDays(6)]);
+        $old = Training::factory()->create(['user_id' => $user->id, 'status' => TrainingStatus::COMPLETED, 'closed_at' => now()->subDays(8)]);
+        $closedByStaff = Training::factory()->create(['user_id' => $user->id, 'status' => TrainingStatus::CLOSED_BY_STAFF, 'closed_at' => now()->subDays(1)]);
+
+        $this->assertEquals([$recent->id], $user->trainings()->recentlyCompleted()->pluck('id')->all());
+        $this->assertTrue($recent->isRecentlyCompleted());
+        $this->assertFalse($old->isRecentlyCompleted());
+        $this->assertFalse($closedByStaff->isRecentlyCompleted());
+    }
+
+    #[Test]
+    public function active_excludes_queued_trainings_unless_waiting_is_included(): void
+    {
+        $user = User::factory()->create();
+        $queued = Training::factory()->create(['user_id' => $user->id, 'status' => TrainingStatus::IN_QUEUE, 'closed_at' => null]);
+        $preTraining = Training::factory()->create(['user_id' => $user->id, 'status' => TrainingStatus::PRE_TRAINING, 'closed_at' => null]);
+        Training::factory()->create(['user_id' => $user->id, 'status' => TrainingStatus::COMPLETED, 'closed_at' => now()->subDay()]);
+
+        $this->assertEquals([$preTraining->id], $user->trainings()->active()->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([$queued->id, $preTraining->id], $user->trainings()->active(includeWaiting: true)->pluck('id')->all());
+        $this->assertFalse($queued->isActive());
+        $this->assertTrue($queued->isActive(includeWaiting: true));
+    }
 }
