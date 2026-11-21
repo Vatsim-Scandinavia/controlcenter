@@ -284,7 +284,8 @@ class User extends Authenticatable
     }
 
     /**
-     * Fetch members that are active as ATC and associated with the sub-/division.
+     * Fetch members that are active as ATC and associated with the sub-/division,
+     * including current Visitors.
      *
      * @return EloquentCollection<User>
      */
@@ -300,6 +301,45 @@ class User extends Authenticatable
         if ($onlyCheckActiveControllers) {
             $query->whereHas('atcActivity', function ($query) {
                 $query->where('atc_active', true);
+            });
+        }
+
+        $visitors = self::getCurrentVisitors($onlyCheckActiveControllers, $userIds);
+
+        return $query->get()->merge($visitors)->unique('id')->values();
+    }
+
+    /**
+     * Fetch users with a current (non-revoked, non-expired) VISITING
+     * endorsement. When $onlyCheckActiveControllers is true, a Visitor is
+     * still included if any endorsed Area has no AtcActivity row yet: that
+     * Area has never been synced, which is not the same as going inactive.
+     *
+     * @param  array<int, int>  $userIds
+     * @return Collection<int, User>
+     */
+    private static function getCurrentVisitors(bool $onlyCheckActiveControllers, array $userIds = []): Collection
+    {
+        $query = User::where('rating', '>=', VatsimRating::S1->value)
+            ->whereHas('endorsements', fn ($query) => $query->currentVisiting());
+
+        if (! empty($userIds)) {
+            $query->whereIn('id', $userIds);
+        }
+
+        if ($onlyCheckActiveControllers) {
+            $query->where(function ($query) {
+                $query->whereHas('atcActivity', function ($query) {
+                    $query->where('atc_active', true);
+                })->orWhereHas('endorsements', function ($query) {
+                    $query->currentVisiting()->whereHas('areas', function ($query) {
+                        $query->whereNotExists(function ($query) {
+                            $query->from('atc_activities')
+                                ->whereColumn('atc_activities.user_id', 'endorsements.user_id')
+                                ->whereColumn('atc_activities.area_id', 'areas.id');
+                        });
+                    });
+                });
             });
         }
 
