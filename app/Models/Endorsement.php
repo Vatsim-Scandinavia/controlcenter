@@ -36,6 +36,20 @@ class Endorsement extends Model
     }
 
     /**
+     * A Visitor's activity only counts while their Visiting endorsement is
+     * current, so end it in the endorsement's areas as soon as it is revoked
+     * or expires rather than at the next nightly sweep.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (Endorsement $endorsement): void {
+            if ($endorsement->type === 'VISITING' && $endorsement->wasChanged(['revoked', 'expired'])) {
+                $endorsement->user()->first()?->deactivateUntrackedAtcActivity();
+            }
+        });
+    }
+
+    /**
      * Visiting endorsements that are neither revoked nor expired.
      *
      * @param  Builder<self>  $query

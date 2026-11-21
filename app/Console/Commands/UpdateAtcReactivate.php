@@ -6,6 +6,7 @@ use anlutro\LaravelSettings\Facade as Setting;
 use App\Models\AtcActivity;
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 
 class UpdateAtcReactivate extends Command
 {
@@ -40,23 +41,28 @@ class UpdateAtcReactivate extends Command
 
         if (Setting::get('atcActivityBasedOnTotalHours', true)) {
 
-            $inactiveUsers = User::whereHas('atcActivity', function ($query) {
+            $inactiveUsers = User::with(['atcActivity', 'endorsements.areas'])->whereHas('atcActivity', function (Builder $query): void {
                 $query->where('atc_active', false);
             })->get();
 
             foreach ($inactiveUsers as $user) {
                 $totalHours = $user->atcActivity->sum('hours');
-                if ($totalHours >= Setting::get('atcActivityRequirement')) {
-                    AtcActivity::where('user_id', $user->id)->update(['atc_active' => 1]);
+                $trackedActivityIds = $user->trackedAtcActivity()->modelKeys();
+
+                if ($totalHours >= Setting::get('atcActivityRequirement') && $trackedActivityIds !== []) {
+                    AtcActivity::whereIn('id', $trackedActivityIds)->update(['atc_active' => 1]);
                     $count++;
                 }
             }
 
         } else {
 
-            $atcHourRecords = AtcActivity::where('hours', '>=', Setting::get('atcActivityRequirement'))->get();
+            $atcHourRecords = AtcActivity::with('user.endorsements.areas')
+                ->where('atc_active', false)
+                ->where('hours', '>=', Setting::get('atcActivityRequirement'))
+                ->get();
             foreach ($atcHourRecords as $record) {
-                if ($record->atc_active == false) {
+                if ($record->user->tracksAtcActivityInArea($record->area_id)) {
                     $record->atc_active = true;
                     $record->save();
                     $count++;

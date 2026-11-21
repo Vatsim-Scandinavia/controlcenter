@@ -32,7 +32,6 @@ class BookingPolicy
     {
         return
             $user->isAtcActive() && $user->rating->isGreaterThanOrEqual(VatsimRating::S1)
-            || $user->hasActiveEndorsement('VISITING')
             || $user->getActiveTraining(TrainingStatus::PRE_TRAINING) != null
             || $user->hasPermission('bookings.manage');
     }

@@ -19,6 +19,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class EndorsementController extends Controller
 {
@@ -278,11 +279,17 @@ class EndorsementController extends Controller
             }
 
             // All clear, create endorsement
-            $endorsement = $this->createEndorsementModel($endorsementType, $user);
+            $endorsement = DB::transaction(function () use ($endorsementType, $user, $data): Endorsement {
+                $endorsement = $this->createEndorsementModel($endorsementType, $user);
 
-            // Attach ratings and areas
-            $endorsement->areas()->saveMany(Area::find($data['areas']));
-            $endorsement->ratings()->save(Rating::find($data['ratingGRP']));
+                // Attach ratings and areas
+                $endorsement->areas()->saveMany(Area::find($data['areas']));
+                $endorsement->ratings()->save(Rating::find($data['ratingGRP']));
+
+                $user->load('endorsements.areas')->startVisitorGracePeriod();
+
+                return $endorsement;
+            });
 
             ActivityLogService::warning(LogName::Endorsement, 'Created ' . $endorsementType . ' endorsement ' .
             ' ― User: ' . $endorsement->user_id .

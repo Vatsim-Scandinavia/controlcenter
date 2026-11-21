@@ -25,14 +25,16 @@ class RosterController extends Controller
                 $query->where('area_id', $areaId);
             });
         })->get();
+        $visitingUserIds = $visitingUsers->modelKeys();
 
-        $users = $users->merge($visitingUsers);
+        $users = $users->merge($visitingUsers->whereNotIn('id', $users->modelKeys()))
+            ->loadMissing(['endorsements', 'atcActivity']);
 
         // Get ratings that are not VATSIM ratings which belong to the area
         $ratings = Rating::whereHas('areas', function (Builder $query) use ($areaId) {
             $query->where('area_id', $areaId);
         })->whereNull('vatsim_rating')->get()->sortBy('name');
 
-        return view('roster', compact('users', 'ratings', 'area', 'qualificationPeriod'));
+        return view('roster', compact('users', 'visitingUserIds', 'ratings', 'area', 'qualificationPeriod'));
     }
 }

@@ -129,8 +129,10 @@ class UpdateAtcHours extends Command
     /**
      * Check if active members should keep their active status.
      *
-     * A Visitor's first sync in an area doubles as their activation, so their
-     * row is created active with a short grace period to log hours.
+     * Creating a Visiting endorsement already gives the Visitor a row in each
+     * endorsed area. A Visitor with no row in an endorsed area, such as a
+     * Member who left the division while holding a Visiting endorsement, gets
+     * one here, active with a short grace period to log hours.
      *
      * @param  Collection<string>  $divisionCallsignPrefixes
      * @return null

@@ -19,12 +19,14 @@ use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\CreatesVisitors;
 use Tests\TestCase;
 
 const TEST_USER_TRAINING_AREA = 1;
 
 class BookingTest extends TestCase
 {
+    use CreatesVisitors;
     use RefreshDatabase, WithFaker;
 
     private function assertCreateBookingAvailable(User $controller, Position $position): void
@@ -235,6 +237,28 @@ class BookingTest extends TestCase
                 function () {},
             ],
         ];
+    }
+
+    #[Test]
+    public function an_inactive_visitor_cannot_create_bookings(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $area = Area::factory()->create();
+        $visitor = $this->createVisitor($area);
+        $visitor->atcActivity()->create(['area_id' => $area->id, 'hours' => 0, 'atc_active' => false]);
+
+        $this->assertFalse($visitor->can('create', Booking::class));
+    }
+
+    #[Test]
+    public function an_active_visitor_can_create_bookings(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $area = Area::factory()->create();
+        $visitor = $this->createVisitor($area);
+        $visitor->atcActivity()->create(['area_id' => $area->id, 'hours' => 40, 'atc_active' => true]);
+
+        $this->assertTrue($visitor->can('create', Booking::class));
     }
 
     /**

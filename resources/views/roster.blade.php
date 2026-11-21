@@ -50,12 +50,17 @@
                                     <td><span data-sort="{{ $u->last_online ? \Carbon\Carbon::parse($u->last_online)->timestamp : 0 }}">{{ $u->last_online ? \Carbon\Carbon::parse($u->last_online)->diffForHumans() : 'N/A' }}</span></td>
                                     <td class="text-end"><span data-sort="{{ $u->hours_in_period }}">{{ round($u->hours_in_period) }} h</span></td>
                                     <td>{{ $u->rating_short }} {{ $u->rating_long }}</td>
-                                    <td class="text-center text-white {{ $u->isAtcActive() || $u->isVisiting() ? 'bg-success' : 'bg-danger' }}">
-                                        @if($u->isAtcActive())
+                                    @php
+                                        $isListedAsVisitor = in_array($u->id, $visitingUserIds);
+                                        $isAtcActiveInArea = $u->isAtcActive($area);
+                                    @endphp
+                                    <td class="text-center text-white {{ $isAtcActiveInArea ? 'bg-success' : 'bg-danger' }}">
+                                        @if($isAtcActiveInArea && $isListedAsVisitor)
+                                            <i class="far fa-check-circle"></i> Visiting
+                                        @elseif($isAtcActiveInArea)
                                             <i class="fas fa-check-circle"></i><span class="d-none">Yes</span>
-                                        @elseif($u->isVisiting())
-                                            <i class="far fa-check-circle"></i>
-                                            Visiting
+                                        @elseif($isListedAsVisitor)
+                                            <i class="fas fa-times-circle"></i> Visiting<span class="d-none">Inactive</span>
                                         @else
                                             <i class="fas fa-times-circle"></i><span class="d-none">Inactive</span>
                                         @endif

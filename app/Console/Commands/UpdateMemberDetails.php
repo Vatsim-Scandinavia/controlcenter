@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use anlutro\LaravelSettings\Facade as Setting;
 use App\Helpers\LogName;
 use App\Helpers\TrainingStatus;
-use App\Models\AtcActivity;
 use App\Models\Training;
 use App\Models\User;
 use App\Notifications\TrainingClosedNotification;
@@ -124,18 +123,9 @@ class UpdateMemberDetails extends Command
             ->load(['atcActivity', 'endorsements.areas']);
 
         $activeMembersNotInDivision->each(function (User $member) use (&$count): void {
-            $atcActivitiesToSetAsInactive = $member->atcActivity
-                ->where('atc_active', true)
-                ->whereNotIn('area_id', $member->visitingAreas()->pluck('id'));
-
-            if ($atcActivitiesToSetAsInactive->isEmpty()) {
-                return;
+            if ($member->deactivateUntrackedAtcActivity() > 0) {
+                $count++;
             }
-
-            // Set as ATC Inactive
-            AtcActivity::whereIn('id', $atcActivitiesToSetAsInactive->pluck('id'))->update(['atc_active' => false]);
-
-            $count++;
         });
 
         $this->info($count . ' users affected.');

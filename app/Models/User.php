@@ -231,40 +231,109 @@ class User extends Authenticatable
     }
 
     /**
-     * Check if the user is active as ATC
+     * The user's AtcActivity rows in areas where their activity counts.
      *
-     * @return bool
+     * @return Collection<int, AtcActivity>
      */
-    public function isAtcActive(?Area $area = null)
+    public function trackedAtcActivity(): Collection
+    {
+        return $this->atcActivity->filter(fn (AtcActivity $activity): bool => $this->tracksAtcActivityInArea($activity->area_id));
+    }
+
+    /**
+     * Deactivate active AtcActivity rows in areas where the user's activity
+     * no longer counts.
+     *
+     * @return int The number of rows deactivated.
+     */
+    public function deactivateUntrackedAtcActivity(): int
+    {
+        $untrackedActivityIds = $this->atcActivity
+            ->where('atc_active', true)
+            ->reject(fn (AtcActivity $activity): bool => $this->tracksAtcActivityInArea($activity->area_id))
+            ->modelKeys();
+
+        return AtcActivity::whereIn('id', $untrackedActivityIds)->update(['atc_active' => false]);
+    }
+
+    /**
+     * Start the visitor grace period in each area the user's current Visiting
+     * endorsement covers. Each (user, area) row is made active, and created
+     * with 0 hours if missing. A later grace start is kept. Members are
+     * skipped, as their activity follows the normal rules. Users below S1
+     * are skipped, as they are not Visitors.
+     */
+    public function startVisitorGracePeriod(): void
+    {
+        if ($this->isMember() || ! $this->rating->isGreaterThanOrEqual(VatsimRating::S1)) {
+            return;
+        }
+
+        $gracePeriodStart = AtcActivity::visitorGracePeriodStart();
+
+        foreach ($this->visitingAreas() as $area) {
+            $activity = AtcActivity::firstOrNew(['user_id' => $this->id, 'area_id' => $area->id], ['hours' => 0]);
+            $activity->atc_active = true;
+
+            if ($activity->start_of_grace_period === null || $activity->start_of_grace_period->lessThan($gracePeriodStart)) {
+                $activity->start_of_grace_period = $gracePeriodStart;
+            }
+
+            $activity->save();
+        }
+
+        $this->unsetRelation('atcActivity');
+    }
+
+    /**
+     * Check if the user is active as ATC
+     */
+    public function isAtcActive(?Area $area = null): bool
     {
         if (Setting::get('atcActivityBasedOnTotalHours')) {
 
-            $atLeastOneAreaActive = AtcActivity::where('user_id', $this->id)->where('atc_active', true)->exists();
+            $atLeastOneAreaActive = $this->hasActiveAtcActivity();
 
             $hasEnoughHours = $this->atcActivity->sum('hours') >= Setting::get('atcActivityRequirement', 10);
             $isInGracePeriod = $this->atcActivity->where('start_of_grace_period', '>', now()->subMonths(Setting::get('atcActivityGracePeriod', 12)))->count() > 0;
 
             return $atLeastOneAreaActive && ($hasEnoughHours || $isInGracePeriod);
         } else {
-            if ($area) {
-                return AtcActivity::where('user_id', $this->id)->where('atc_active', true)->where('area_id', $area->id)->exists();
-            }
-
-            return AtcActivity::where('user_id', $this->id)->where('atc_active', true)->exists();
+            return $this->hasActiveAtcActivity($area);
         }
 
     }
 
     /**
-     * Check if the user is allowed to control online
-     *
-     * @return bool
+     * Whether the user has an active AtcActivity row, optionally in one area.
+     * Uses the loaded relation when present to avoid a query per user.
      */
-    public function isAllowedToControlOnline(?Area $area = null)
+    private function hasActiveAtcActivity(?Area $area = null): bool
     {
+        if ($this->relationLoaded('atcActivity')) {
+            $activities = $this->atcActivity->where('atc_active', true);
 
+            return ($area ? $activities->where('area_id', $area->id) : $activities)->isNotEmpty();
+        }
+
+        $query = AtcActivity::where('user_id', $this->id)->where('atc_active', true);
+
+        if ($area) {
+            $query->where('area_id', $area->id);
+        }
+
+        return $query->exists();
+    }
+
+    /**
+     * Check if the user is allowed to control online.
+     *
+     * A Visiting endorsement does not grant access on its own. Visitors must
+     * be ATC active in the area, like Members.
+     */
+    public function isAllowedToControlOnline(?Area $area = null): bool
+    {
         if (
-            ! $this->isVisiting($area) &&
             ! $this->isAtcActive($area) &&
             ! $this->hasActiveTrainings(false, $area) &&
             ! $this->hasRecentlyCompletedTraining()
@@ -520,22 +589,11 @@ class User extends Authenticatable
     }
 
     /**
-     * Return if user is visiting
-     *
-     * @return bool
+     * Whether the user holds a current (non-revoked, non-expired) Visiting endorsement.
      */
-    public function isVisiting(?Area $area = null)
+    public function isVisiting(): bool
     {
-        if ($area == null) {
-            return $this->endorsements->where('type', 'VISITING')->where('revoked', false)->where('expired', false)->count();
-        }
-
-        // Check if the user has an active examiner endorsement for the area
-        if ($this->endorsements->where('type', 'VISITING')->where('revoked', false)->where('expired', false)->first()) {
-            return $this->endorsements->where('type', 'VISITING')->where('revoked', false)->where('expired', false)->first()->areas()->wherePivot('area_id', $area->id)->count();
-        }
-
-        return false;
+        return $this->endorsements->contains(fn (Endorsement $endorsement): bool => $endorsement->isCurrentVisiting());
     }
 
     /**

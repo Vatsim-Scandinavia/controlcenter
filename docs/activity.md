@@ -36,6 +36,17 @@ If a user fails both checks:
 - They receive an **inactivity notification**. In **Total Hours** mode, one notification is sent per user. In **Per Area** mode, a notification is sent for each area that goes inactive.
 - If configured, they may be removed from external rosters (see [Division Integrations](integrations/vateud.md)) during the next synchronization.
 
+## Visiting controllers
+
+Controllers with a valid **Visiting** endorsement follow the same activity rules as local controllers. A Visiting endorsement alone does not allow a controller to control online; they must also be active.
+
+- Their hours are only collected for the area(s) their Visiting endorsement covers.
+- Their first sync creates an active row with a 30-day grace period in each endorsed area, so a newly endorsed visitor has time to log hours before they can be marked inactive.
+- They are not deactivated for being outside your division.
+- When their Visiting endorsement is revoked or expires, their activity in its areas is deactivated at once. Reactivation does not turn it back on.
+
+Creating a Visiting endorsement starts the 30-day grace period right away in each endorsed area. This also applies when a visitor's endorsement is revoked and a new one is created, for example to change their areas, and to returning visitors with old inactive rows.
+
 ## Configuration
 
 You can customize the activity logic in **Administration > Settings**:
