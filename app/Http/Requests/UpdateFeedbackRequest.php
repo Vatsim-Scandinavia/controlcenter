@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\ControllerIsAllowedToControlOnline;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateFeedbackRequest extends FormRequest
 {
@@ -24,7 +26,12 @@ class UpdateFeedbackRequest extends FormRequest
     {
         return [
             'position' => 'nullable|exists:positions,callsign',
-            'controller' => 'nullable|numeric|exists:users,id',
+            'controller' => [
+                'nullable',
+                'numeric',
+                'exists:users,id',
+                Rule::when($this->controllerChanged(), [new ControllerIsAllowedToControlOnline()]),
+            ],
             'area' => [
                 'nullable',
                 'exists:areas,id',
@@ -35,6 +42,16 @@ class UpdateFeedbackRequest extends FormRequest
                 },
             ],
         ];
+    }
+
+    /**
+     * Whether the request names a different controller than the feedback
+     * already does. Earlier feedback may keep naming a controller who is no
+     * longer allowed to control online.
+     */
+    private function controllerChanged(): bool
+    {
+        return (string) $this->input('controller') !== (string) $this->route('feedback')->reference_user_id;
     }
 
     /**
