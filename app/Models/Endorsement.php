@@ -28,6 +28,12 @@ class Endorsement extends Model
             ->dontLogEmptyChanges();
     }
 
+    /** Whether this is a Visiting endorsement that is neither revoked nor expired. */
+    public function isCurrentVisiting(): bool
+    {
+        return $this->type === 'VISITING' && ! $this->revoked && ! $this->expired;
+    }
+
     public function ratings()
     {
         return $this->belongsToMany(Rating::class);

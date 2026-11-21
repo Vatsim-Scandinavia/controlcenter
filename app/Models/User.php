@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection as SupportCollection;
 
 class User extends Authenticatable
 {
@@ -450,6 +451,21 @@ class User extends Authenticatable
         }
 
         return true;
+    }
+
+    /**
+     * Areas covered by the user's current (non-revoked, non-expired)
+     * Visiting endorsement(s).
+     *
+     * @return SupportCollection<int, Area>
+     */
+    public function visitingAreas(): SupportCollection
+    {
+        return $this->endorsements
+            ->filter(fn (Endorsement $endorsement): bool => $endorsement->isCurrentVisiting())
+            ->flatMap(fn (Endorsement $endorsement): Collection => $endorsement->areas)
+            ->unique('id')
+            ->values();
     }
 
     /**
