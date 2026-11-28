@@ -3,6 +3,26 @@
 > [!IMPORTANT]
 > Before upgrading, read the [Upgrading guide](https://docs.vatsca.org/controlcenter/latest/upgrade/) for the manual steps and breaking changes that apply to your version.
 
+## [7.4.1](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.4.0...v7.4.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **roles:** revoke mentor locally when the division API has no record ([#1747](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1747)) ([e34b7d0](https://github.com/Vatsim-Scandinavia/controlcenter/commit/e34b7d071774d810c71b7f7497ec5a9c661562c3))
+
+
+### Miscellaneous Chores
+
+* **deps:** update dependency chart.js to v4.6.2 ([#1732](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1732)) ([51d8d39](https://github.com/Vatsim-Scandinavia/controlcenter/commit/51d8d3975240373d8c4ef984d8dfdfb09e100e33))
+* **deps:** update dependency core-js to v3.51.0 ([#1743](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1743)) ([d2f9724](https://github.com/Vatsim-Scandinavia/controlcenter/commit/d2f9724780da3299bc4fb88901b6cc2fd78f568c))
+* **deps:** update dependency guzzlehttp/guzzle to v7.17.0 ([#1745](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1745)) ([45021b8](https://github.com/Vatsim-Scandinavia/controlcenter/commit/45021b8a2f677e3ae15a509e894ddadb9965a36c))
+* **deps:** update dependency hisorange/browser-detect to v5.1.0 ([#1746](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1746)) ([974d2a4](https://github.com/Vatsim-Scandinavia/controlcenter/commit/974d2a485054613b6f405c6c177ea8a7e10a772d))
+* **deps:** update dependency larastan/larastan to v3.15.0 ([#1749](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1749)) ([8e7f0d3](https://github.com/Vatsim-Scandinavia/controlcenter/commit/8e7f0d38dcf8d28cd856a8a640ed94c3d22e87e1))
+* **deps:** update dependency laravel/framework to v13.44.1 ([#1750](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1750)) ([9a10cbb](https://github.com/Vatsim-Scandinavia/controlcenter/commit/9a10cbb81d8a0d6d78761d67732f783f395ce14d))
+* **deps:** update dependency league/commonmark to v2.10.10 ([#1744](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1744)) ([d39cb90](https://github.com/Vatsim-Scandinavia/controlcenter/commit/d39cb90e876bbe8b885df6bea1a85a5ae427be39))
+* **deps:** update dependency livewire/livewire to v4.4.10 ([#1742](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1742)) ([5a3f084](https://github.com/Vatsim-Scandinavia/controlcenter/commit/5a3f0843c405c3c556b91651aa1743a8d071bbfb))
+* **deps:** update dependency nunomaduro/collision to v8.9.6 ([#1727](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1727)) ([cd13b04](https://github.com/Vatsim-Scandinavia/controlcenter/commit/cd13b0412401c7724a0a1255e2d35aed7849ded3))
+
 ## [7.4.0](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.3.0...v7.4.0) (2026-11-24)
 
 
