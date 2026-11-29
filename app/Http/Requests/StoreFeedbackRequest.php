@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\ControllerIsAllowedToControlOnline;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreFeedbackRequest extends FormRequest
@@ -21,7 +22,12 @@ class StoreFeedbackRequest extends FormRequest
     {
         return [
             'position' => 'nullable|exists:positions,callsign',
-            'controller' => 'nullable|numeric|exists:users,id',
+            'controller' => [
+                'nullable',
+                'numeric',
+                'exists:users,id',
+                new ControllerIsAllowedToControlOnline(),
+            ],
             'feedback' => 'required|string|max:16000',
         ];
     }
