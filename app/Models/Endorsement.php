@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Helpers\LogName;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -26,6 +27,16 @@ class Endorsement extends Model
             ->logOnly(['type', 'valid_from', 'valid_to', 'expired', 'revoked', 'user_id'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
+    }
+
+    /**
+     * Visiting endorsements that are neither revoked nor expired.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeCurrentVisiting(Builder $query): void
+    {
+        $query->where('type', 'VISITING')->where('revoked', false)->where('expired', false);
     }
 
     public function ratings()
