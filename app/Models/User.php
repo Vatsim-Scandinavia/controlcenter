@@ -228,20 +228,37 @@ class User extends Authenticatable
     {
         if (Setting::get('atcActivityBasedOnTotalHours')) {
 
-            $atLeastOneAreaActive = AtcActivity::where('user_id', $this->id)->where('atc_active', true)->exists();
+            $atLeastOneAreaActive = $this->hasActiveAtcActivity();
 
             $hasEnoughHours = $this->atcActivity->sum('hours') >= Setting::get('atcActivityRequirement', 10);
             $isInGracePeriod = $this->atcActivity->where('start_of_grace_period', '>', now()->subMonths(Setting::get('atcActivityGracePeriod', 12)))->count() > 0;
 
             return $atLeastOneAreaActive && ($hasEnoughHours || $isInGracePeriod);
         } else {
-            if ($area) {
-                return AtcActivity::where('user_id', $this->id)->where('atc_active', true)->where('area_id', $area->id)->exists();
-            }
-
-            return AtcActivity::where('user_id', $this->id)->where('atc_active', true)->exists();
+            return $this->hasActiveAtcActivity($area);
         }
 
+    }
+
+    /**
+     * Whether the user has an active AtcActivity row, optionally in one area.
+     * Uses the loaded relation when present to avoid a query per user.
+     */
+    private function hasActiveAtcActivity(?Area $area = null): bool
+    {
+        if ($this->relationLoaded('atcActivity')) {
+            $activities = $this->atcActivity->where('atc_active', true);
+
+            return ($area ? $activities->where('area_id', $area->id) : $activities)->isNotEmpty();
+        }
+
+        $query = AtcActivity::where('user_id', $this->id)->where('atc_active', true);
+
+        if ($area) {
+            $query->where('area_id', $area->id);
+        }
+
+        return $query->exists();
     }
 
     /**
@@ -344,6 +361,37 @@ class User extends Authenticatable
         }
 
         return $query->get();
+    }
+
+    /**
+     * Fetch controllers currently allowed to control online: the eligible
+     * pool for feedback submission and editing. Only users with an active
+     * AtcActivity row, an ongoing training or a training completed in the
+     * last week can qualify, so narrow to those first and load only the
+     * trainings the eligibility check reads.
+     *
+     * @return Collection<int, User>
+     */
+    public static function getFeedbackEligibleControllers(): Collection
+    {
+        $relevantTrainings = function ($query) {
+            $query->where(function ($query) {
+                $query->where('status', '>=', TrainingStatus::PRE_TRAINING->value)
+                    ->orWhere(function ($query) {
+                        $query->where('status', TrainingStatus::COMPLETED->value)
+                            ->where('closed_at', '>', now()->subDays(7));
+                    });
+            });
+        };
+
+        return User::with(['atcActivity', 'trainings' => $relevantTrainings])
+            ->where(function ($query) use ($relevantTrainings) {
+                $query->whereHas('atcActivity', fn ($query) => $query->where('atc_active', true))
+                    ->orWhereHas('trainings', $relevantTrainings);
+            })
+            ->get()
+            ->filter(fn (User $user) => $user->isAllowedToControlOnline())
+            ->values();
     }
 
     /**
