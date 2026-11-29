@@ -251,9 +251,9 @@ class User extends Authenticatable
      */
     public function isAllowedToControlOnline(?Area $area = null)
     {
-
+        // A Visiting endorsement does not grant access on its own. Visitors
+        // must be ATC active in the area, like Members.
         if (
-            ! $this->isVisiting($area) &&
             ! $this->isAtcActive($area) &&
             ! $this->hasActiveTrainings(false, $area) &&
             ! $this->hasRecentlyCompletedTraining()
