@@ -6,10 +6,10 @@
 NODE_ENV = "development"
 
 # Load Laraval variables from the .env file, or any above, too
-mise.file = ["../.env", ".env"]
+_.file = ["../.env", ".env"]
 
 # Expose vendored PHP scripts to the PATH
-mise.path = "./vendor/bin"
+_.path = "./vendor/bin"
 
 [tasks.format]
 # TODO: add missing formatting for front-end
