@@ -3,6 +3,14 @@
 > [!IMPORTANT]
 > Before upgrading, read the [Upgrading guide](https://docs.vatsca.org/controlcenter/latest/upgrade/) for the manual steps and breaking changes that apply to your version.
 
+## [7.4.2](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.4.1...v7.4.2) (2026-12-11)
+
+
+### Miscellaneous Chores
+
+* **deps:** update dependency vite to v8.4.2 ([#1755](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1755)) ([7c8ff6e](https://github.com/Vatsim-Scandinavia/controlcenter/commit/7c8ff6ea291f77fb2d237b03572e5dca2a4eefcc))
+* **deps:** update mlocati/php-extension-installer docker tag to v2.13.4 ([#1757](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1757)) ([6d12596](https://github.com/Vatsim-Scandinavia/controlcenter/commit/6d125962cfc2034984cf9c46b3f4bfb12995c1ae))
+
 ## [7.4.1](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.4.0...v7.4.1) (2026-11-28)
 
 
