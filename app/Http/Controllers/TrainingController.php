@@ -36,6 +36,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
@@ -423,9 +424,21 @@ class TrainingController extends Controller
         $this->authorize('update', $training);
         $attributes = $this->validateUpdateEdit();
 
-        // Lets remeber what it was before for showing the change in logs
+        return DB::transaction(function () use ($training, $attributes) {
+            $locked = Training::lockForUpdate()->findOrFail($training->id);
+
+            return $this->saveTrainingRequest($locked, $attributes);
+        });
+    }
+
+    private function saveTrainingRequest(Training $training, array $attributes): RedirectResponse
+    {
         $preChangeRatings = $training->ratings;
         $preChangeType = $training->type;
+
+        if ($preChangeRatings->whereNotNull('pivot.partially_completed_at')->whereNotIn('id', $attributes['ratings'])->isNotEmpty()) {
+            return back()->withErrors('You cannot remove a tier endorsement already signed off on this training.');
+        }
 
         // If it's a refresh training, validate the requested endorsements
         if ($attributes['type'] == 2 || $attributes['type'] == 5) {
@@ -435,10 +448,6 @@ class TrainingController extends Controller
             if (! $validRefreshTraining['success']) {
                 return redirect()->back()->withErrors('A refresh/familiarisation training requires the student to refresh all of their active endorsements. Add these to the application and try again: ' . $validRefreshTraining['data']->implode(', '));
             }
-        }
-
-        if (! isset($attributes['ratings'])) {
-            return redirect()->back()->withErrors('One or more ratings need to be selected to update training request.');
         }
 
         $training->ratings()->sync($attributes['ratings']);
@@ -817,7 +826,7 @@ class TrainingController extends Controller
         return request()->validate([
             'type' => 'sometimes|required|integer',
             'englishOnly' => 'nullable',
-            'ratings' => 'sometimes|required|array',
+            'ratings' => 'required|array',
             'ratings.*' => 'integer|exists:ratings,id',
         ]);
     }

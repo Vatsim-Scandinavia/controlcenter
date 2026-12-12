@@ -248,16 +248,15 @@ class Training extends Model
             ->take(1);
 
         $tiers = $outstanding->whereNull('vatsim_rating')->whereIn('endorsement_type', ['T1', 'T2']);
-        if ($tiers->isEmpty()) {
+        if ($tiers->isEmpty() || $this->user->rating === null) {
             return $nextRating;
         }
 
-        $requirements = $this->area->ratings()->newPivotQuery()->pluck('required_vatsim_rating', 'rating_id');
-        $studentRating = $this->user->rating->value;
+        $eligible = $this->area->ratings()->newPivotQuery()
+            ->where('required_vatsim_rating', '<=', $this->user->rating->value)
+            ->pluck('rating_id');
 
-        return $nextRating->concat($tiers->filter(
-            fn (Rating $rating) => $studentRating >= ($requirements->get($rating->id) ?? 0)
-        ));
+        return $nextRating->concat($tiers->whereIn('id', $eligible));
     }
 
     /**

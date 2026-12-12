@@ -64,7 +64,7 @@ class TrainingService
             }
         }
 
-        $training->user->notify(new TrainingClosedNotification($training, $training->status, $training->closed_reason));
+        DB::afterCommit(fn () => $training->user->notify(new TrainingClosedNotification($training, $training->status, $training->closed_reason)));
 
         return null;
     }
@@ -107,7 +107,7 @@ class TrainingService
             return $rating->name . ' is not available for partial completion.';
         }
 
-        $error = $this->completeRating($training, $part);
+        $error = $this->completeRating($training, $part, partial: true);
         if ($error !== null) {
             throw new TrainingPartFailed($error);
         }
@@ -174,7 +174,7 @@ class TrainingService
      * revoke the prior endorsement, call the Division API, and grant a fresh
      * endorsement; VATSIM ratings only get stamped.
      */
-    public function completeRating(Training $training, Rating $rating): ?string
+    public function completeRating(Training $training, Rating $rating, bool $partial = false): ?string
     {
         if ($rating->vatsim_rating != null) {
             $this->stampRatingCompleted($training, $rating);
@@ -195,10 +195,11 @@ class TrainingService
             }
         }
 
-        // All clear, let's start by attemping the insertion to the API
-        $response = DivisionApi::assignTierEndorsement($training->user, $rating, Auth::id());
-        if ($response && $response->failed()) {
-            return DivisionApiError::message($response);
+        if (! $partial || ! $this->tierAlreadyGranted($training, $rating)) {
+            $response = DivisionApi::assignTierEndorsement($training->user, $rating, Auth::id());
+            if ($response && $response->failed()) {
+                return DivisionApiError::message($response);
+            }
         }
 
         // Grant new endorsement
@@ -216,6 +217,26 @@ class TrainingService
         $this->stampRatingCompleted($training, $rating);
 
         return null;
+    }
+
+    private function tierAlreadyGranted(Training $training, Rating $rating): bool
+    {
+        $roster = DivisionApi::getTierEndorsements($rating->endorsement_type === 'T1' ? 1 : 2);
+        if ($roster === null) {
+            return false;
+        }
+
+        if (! $roster->successful()) {
+            throw new TrainingPartFailed(DivisionApiError::message($roster));
+        }
+
+        $entries = $roster->json('data');
+        if (! is_array($entries)) {
+            throw new TrainingPartFailed('Could not verify existing tier endorsements. Please try again.');
+        }
+
+        return collect($entries)->contains(fn ($entry) => (int) ($entry['user_cid'] ?? 0) === (int) $training->user_id
+            && strcasecmp($entry['position'] ?? '', $rating->name) === 0);
     }
 
     /**

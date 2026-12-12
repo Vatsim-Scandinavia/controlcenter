@@ -16,6 +16,10 @@ php artisan migrate
 php artisan optimize:clear
 ```
 
+## Enabling partial tier sign-off
+
+Pause training edits and completions while upgrading. Run the migration and replace all old application instances before resuming these actions. Older versions recreate the rating rows on edit and can erase a tier sign-off recorded by a newer instance.
+
 ## Upgrading to 7.0.0
 
 This release changes how access is managed, rebuilds the theme system, and switches
