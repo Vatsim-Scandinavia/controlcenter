@@ -155,7 +155,7 @@
                                     <i class="fas fa-check me-1"></i>Complete training
                                 </button>
                                 <div class="dropdown-menu" aria-labelledby="completionMenuButton">
-                                    @if($canCompletePartially)
+                                    @if($completableParts->isNotEmpty())
                                         <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#completePartialTraining">
                                             <i class="fas fa-list-check me-1"></i>Complete partial training
                                         </button>
@@ -730,8 +730,8 @@
 
 @if($showCompletionControl)
     @can('update', $training)
-        @if($canCompletePartially)
-            @include('training.parts.completepartmodal', ['training' => $training, 'completablePart' => $completablePart, 'otherOutstandingRatings' => $otherOutstandingRatings, 'upgradeRequestedForPart' => $upgradeRequestedForPart])
+        @if($completableParts->isNotEmpty())
+            @include('training.parts.completepartmodal')
         @endif
         @include('training.parts.completetrainingmodal', ['training' => $training, 'outstandingRatings' => $outstandingRatings, 'outstandingEndorsementRatings' => $outstandingEndorsementRatings])
     @endcan

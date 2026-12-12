@@ -62,12 +62,13 @@ The **Complete training** menu appears on the training page when the training is
 It holds **Complete partial training** whenever signing off a rating would still leave something outstanding.
 
 1. Open the training and select **Complete training**, then **Complete partial training**.
-2. Check the rating shown. Control Center offers the lowest rating still outstanding, because a student earns S1 before S2.
+2. Choose one part. Control Center offers the lowest outstanding VATSIM rating and any outstanding T1 or T2 endorsements for which the student meets the area's rating requirement. For example, you can grant a T1 tower endorsement after S2 without completing S3.
 3. Select **Complete S1**, or whichever rating is named.
 
 Control Center then:
 
 - Marks that rating complete under **Level**, with the date you signed it off.
+- For T1 or T2, grants the selected endorsement immediately. If the Division API rejects the request, the part stays open and any existing endorsement is preserved.
 - Marks the student active for the training's area and starts a fresh [activity grace period][activity]. This follows the same rules as closing a training, so visitors and members outside your division are not affected.
 - Adds an entry to the training timeline naming the rating and you as the author. Unlike a comment, the student sees this one on their own training, and it cannot be edited afterwards.
 
@@ -83,8 +84,8 @@ The training stays *In Progress* for the remaining ratings, and the menu offers 
 Selecting it closes the training, completes every rating still outstanding, grants the endorsements they carry, and emails the student a confirmation.
 
 Use it when the student has finished everything the training covers, and there is no reason to sign the remaining ratings off one at a time.
-Facility and tier ratings are never signed off part by part, because their endorsement is granted through the [Division API][vateud] when the training is completed as a whole.
-A training whose outstanding ratings are all facility or tier ones therefore offers this entry alone.
+Completing the training skips tier endorsements already granted individually during this training cycle. Reopening the training makes those endorsements outstanding again without erasing the original completion dates.
+Other facility ratings are only granted when completing the whole training.
 
 When one rating is left, signing it off would finish the training anyway, so **Complete partial training** drops out of the menu and this entry names the rating it completes.
 

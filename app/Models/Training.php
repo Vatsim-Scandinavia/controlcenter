@@ -83,6 +83,12 @@ class Training extends Model
 
         $changes = ['status' => $newStatus];
 
+        if ($oldStatus->isClosed() && $newStatus->isOpen()) {
+            $this->ratings()->newPivotQuery()->whereNotNull('partially_completed_at')
+                ->update(['partially_completed_at' => null]);
+            $this->unsetRelation('ratings');
+        }
+
         // Training was put back in queue
         if ($newStatus === TrainingStatus::IN_QUEUE) {
             $changes['started_at'] = null;
@@ -179,7 +185,7 @@ class Training extends Model
     }
 
     /**
-     * Get the student.
+     * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo
     {
@@ -187,7 +193,7 @@ class Training extends Model
     }
 
     /**
-     * Get the area of the training.
+     * @return BelongsTo<Area, $this>
      */
     public function area(): BelongsTo
     {
@@ -211,30 +217,47 @@ class Training extends Model
     }
 
     /**
-     * Get the ratings of the training.
-     *
-     * The completed_at pivot column marks an individually completed part of a
-     * multi-rating training. Read it with Carbon::parse, it is not cast.
+     * @return BelongsToMany<Rating, $this>
      */
     public function ratings(): BelongsToMany
     {
-        return $this->belongsToMany(Rating::class)->withPivot('completed_at');
+        return $this->belongsToMany(Rating::class)->withPivot('completed_at', 'partially_completed_at');
     }
 
     /**
      * The ratings of this training that are still to be earned.
      *
-     * A facility or tier rating counts as outstanding whatever its pivot says: it is only
-     * granted by completing the training as a whole, and a completion that was since
-     * reopened leaves its stamp behind.
-     *
      * @return Collection<int, Rating>
      */
     public function outstandingRatings(): Collection
     {
-        return $this->ratings->filter(
-            fn (Rating $rating) => $rating->pivot->completed_at === null || $rating->vatsim_rating === null
-        );
+        return $this->ratings->filter(function (Rating $rating) {
+            $pivot = $rating->getRelation('pivot');
+
+            return $rating->vatsim_rating === null
+                ? $pivot->partially_completed_at === null
+                : $pivot->completed_at === null;
+        });
+    }
+
+    public function completableParts(): Collection
+    {
+        $outstanding = $this->outstandingRatings();
+        $nextRating = $outstanding->whereNotNull('vatsim_rating')
+            ->sortBy(fn (Rating $rating) => $rating->vatsim_rating->value)
+            ->take(1);
+
+        $tiers = $outstanding->whereNull('vatsim_rating')->whereIn('endorsement_type', ['T1', 'T2']);
+        if ($tiers->isEmpty()) {
+            return $nextRating;
+        }
+
+        $requirements = $this->area->ratings()->newPivotQuery()->pluck('required_vatsim_rating', 'rating_id');
+        $studentRating = $this->user->rating->value;
+
+        return $nextRating->concat($tiers->filter(
+            fn (Rating $rating) => $studentRating >= ($requirements->get($rating->id) ?? 0)
+        ));
     }
 
     /**

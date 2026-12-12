@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use anlutro\LaravelSettings\Facade as Setting;
+use App\Exceptions\TrainingPartFailed;
 use App\Facades\DivisionApi;
 use App\Helpers\TrainingStatus;
 use App\Http\Controllers\TrainingActivityController;
@@ -15,6 +16,7 @@ use App\Notifications\TrainingClosedNotification;
 use App\Services\DivisionApi\DivisionApiError;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The service layer for acting on trainings.
@@ -68,19 +70,29 @@ class TrainingService
     }
 
     /**
-     * Complete a single VATSIM rating part of a multi-rating training.
+     * Complete a single rating part of a multi-rating training.
      *
      * Stamps the part, activates ATC for the training area, and logs it on the training
      * timeline. When it stamps the last outstanding part, the training is completed and
      * closed through closeTraining(), so this and the full-completion flow send exactly
      * one TrainingClosedNotification each.
      *
-     * Facility ratings are never completable individually: they are granted by full
-     * completion, which calls the Division API for the tier endorsement.
-     *
      * Returns an error string for the caller to flash, or null on success.
      */
     public function completeRatingPart(Training $training, Rating $rating): ?string
+    {
+        try {
+            return DB::transaction(function () use ($training, $rating) {
+                $locked = Training::lockForUpdate()->findOrFail($training->id);
+
+                return $this->signOffPart($locked, $rating);
+            });
+        } catch (TrainingPartFailed $exception) {
+            return $exception->getMessage();
+        }
+    }
+
+    private function signOffPart(Training $training, Rating $rating): ?string
     {
         if (! $training->status->isInProgress()) {
             return 'Only a training in progress can have a part completed.';
@@ -90,26 +102,27 @@ class TrainingService
             return 'A single-rating training is completed by setting its status to Completed.';
         }
 
-        if (! $training->ratings->contains($rating->id)) {
-            return $rating->name . ' is not part of this training.';
+        $part = $training->completableParts()->firstWhere('id', $rating->id);
+        if (! $part) {
+            return $rating->name . ' is not available for partial completion.';
         }
 
-        if ($rating->vatsim_rating === null) {
-            return $rating->name . ' is granted when the whole training is completed, not part by part.';
+        $error = $this->completeRating($training, $part);
+        if ($error !== null) {
+            throw new TrainingPartFailed($error);
         }
 
-        if ($this->ratingPartIsCompleted($training, $rating)) {
-            return 'The ' . $rating->name . ' part is already completed.';
+        if ($part->vatsim_rating === null) {
+            $training->ratings()->updateExistingPivot($part->id, ['partially_completed_at' => now()]);
         }
 
-        $this->stampRatingCompleted($training, $rating);
         $this->activateAtcForTraining($training);
 
         // A RATING entry rather than a COMMENT: TrainingActivityPolicy hides COMMENT from
         // the student, and the timeline renders COMMENT with an author edit button. A part
         // sign-off is neither private nor editable, and holding the rating id keeps the
         // entry readable after a rating is renamed.
-        TrainingActivityController::create($training->id, 'RATING', $rating->id, null, Auth::id());
+        TrainingActivityController::create($training->id, 'RATING', $part->id, null, Auth::id());
 
         // Load-bearing: the outstanding check below reads the pivots we just wrote.
         $training->load('ratings');
@@ -118,16 +131,11 @@ class TrainingService
             return null;
         }
 
-        // Every part is done and all are VATSIM ratings, so finish the training.
         return $this->completeWholeTraining($training);
     }
 
     /**
      * Complete a whole training and close it.
-     *
-     * This is what finishes a training whose outstanding ratings cannot be signed off part
-     * by part, which is every facility and tier rating. closeTraining() grants each of them
-     * its endorsement, so a training can end with one endorsement or several.
      *
      * Returns an error string for the caller to flash, or null on success.
      */
@@ -145,26 +153,11 @@ class TrainingService
     }
 
     /**
-     * Whether this rating part of the training has already been completed.
-     */
-    private function ratingPartIsCompleted(Training $training, Rating $rating): bool
-    {
-        return $training->ratings()
-            ->wherePivotNotNull('completed_at')
-            ->wherePivot('rating_id', $rating->id)
-            ->exists();
-    }
-
-    /**
      * Run the completion work for a training: per-rating endorsements, then ATC activation.
      */
     public function completeTraining(Training $training): ?string
     {
-        // Deliberately unfiltered: a VATSIM part stamped earlier by completeRatingPart()
-        // re-runs completeRating() as a no-op (stampRatingCompleted() keeps the first
-        // stamp), but a facility part must re-run so a reopened and re-completed
-        // training still revokes the old endorsement and grants a fresh one.
-        foreach ($training->ratings as $rating) {
+        foreach ($training->load('ratings')->outstandingRatings() as $rating) {
             $error = $this->completeRating($training, $rating);
             if ($error !== null) {
                 return $error;
@@ -220,8 +213,6 @@ class TrainingService
         $endorsement->ratings()->save(Rating::find($rating->id));
 
         // Stamped last, and only on success, so a failed call leaves the part outstanding
-        // for a retry. The stamp records the grant; completeTraining() re-runs stamped
-        // parts deliberately.
         $this->stampRatingCompleted($training, $rating);
 
         return null;

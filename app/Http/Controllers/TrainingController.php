@@ -365,27 +365,9 @@ class TrainingController extends Controller
         // single-rating training keeps the status -> Completed flow.
         $showCompletionControl = $training->status->isInProgress() && $training->ratings->count() > 1;
 
-        // The next part staff can sign off: the lowest outstanding VATSIM rating, because a
-        // student earns S1 before S2. Facility and tier ratings are never signed off on
-        // their own, they are granted when the training is completed as a whole.
-        $completablePart = $showCompletionControl
-            ? $outstandingRatings
-                ->whereNotNull('vatsim_rating')
-                ->sortBy(fn (Rating $rating) => $rating->vatsim_rating->value)
-                ->first()
-            : null;
-
-        // What stays outstanding once that part is signed off, so the partial modal can
-        // name it.
-        $otherOutstandingRatings = $outstandingRatings->filter(fn (Rating $rating) => $rating->id !== $completablePart?->id);
-
-        // Signing off a part is only a partial completion while something else stays
-        // outstanding. With nothing else left the part is the training, so the menu drops
-        // the entry and leaves only the whole-training one, which does the same thing and
-        // says so. Marking the whole training as completed is always offered: it is how
-        // staff finish a training whose remaining ratings carry endorsements, and the
-        // escape hatch when a part is not worth signing off on its own.
-        $canCompletePartially = $completablePart !== null && $otherOutstandingRatings->isNotEmpty();
+        $completableParts = $showCompletionControl && $outstandingRatings->count() > 1
+            ? $training->completableParts()
+            : collect();
 
         // The endorsements the whole-training entry would grant, which is every outstanding
         // rating that is not a VATSIM one.
@@ -393,23 +375,24 @@ class TrainingController extends Controller
 
         // Whether the rating upgrade for that part was already requested, so the modal can
         // warn when it was not. Mirrors how RatingUpgrade picks its target rating.
-        $upgradeRequestedForPart = $completablePart !== null && $training->tasks->contains(function (Task $task) use ($training, $completablePart) {
+        $nextVatsimRating = $completableParts->whereNotNull('vatsim_rating')->first();
+        $upgradeRequestedForPart = $nextVatsimRating !== null && $training->tasks->contains(function (Task $task) use ($training, $nextVatsimRating) {
             if ($task->type !== RatingUpgrade::class || $task->status !== TaskStatus::COMPLETED) {
                 return false;
             }
 
             if ($task->subject_training_rating_id !== null) {
-                return (int) $task->subject_training_rating_id === $completablePart->id;
+                return (int) $task->subject_training_rating_id === $nextVatsimRating->id;
             }
 
-            return $training->getHighestVatsimRating()?->id === $completablePart->id;
+            return $training->getHighestVatsimRating()?->id === $nextVatsimRating->id;
         });
 
         // How much of the solo day allowance this training has used, or null when
         // no solo endorsement was ever issued on it.
         $soloEndorsementSummary = app(SoloEndorsementService::class)->summaryFor($training);
 
-        return view('training.show', compact('training', 'reportsAndExams', 'trainingMentors', 'types', 'experiences', 'activities', 'trainingInterests', 'activeTrainingInterest', 'relatedTasks', 'trainingSessions', 'requestTypes', 'requestPopularAssignees', 'showCompletionControl', 'completablePart', 'outstandingRatings', 'otherOutstandingRatings', 'outstandingEndorsementRatings', 'canCompletePartially', 'upgradeRequestedForPart', 'soloEndorsementSummary'));
+        return view('training.show', compact('training', 'reportsAndExams', 'trainingMentors', 'types', 'experiences', 'activities', 'trainingInterests', 'activeTrainingInterest', 'relatedTasks', 'trainingSessions', 'requestTypes', 'requestPopularAssignees', 'showCompletionControl', 'completableParts', 'outstandingRatings', 'outstandingEndorsementRatings', 'upgradeRequestedForPart', 'soloEndorsementSummary'));
     }
 
     /**
@@ -454,30 +437,12 @@ class TrainingController extends Controller
             }
         }
 
-        // Detach all ratings connceed to training to save the new (or same) ones.
-        $training->ratings()->detach();
-
-        // Check if ratings has been provided at all
-        if (isset($attributes['ratings'])) {
-            $ratings = Rating::find($attributes['ratings']);
-        } else {
+        if (! isset($attributes['ratings'])) {
             return redirect()->back()->withErrors('One or more ratings need to be selected to update training request.');
         }
 
-        // Save the ratings
-        $training->ratings()->saveMany($ratings);
-
-        // The detach above dropped the per-rating completion stamps. Put them back for the
-        // ratings that survived the edit: a part that was signed off stays signed off.
-        $completedAt = $preChangeRatings
-            ->mapWithKeys(fn (Rating $rating) => [$rating->id => $rating->pivot->completed_at])
-            ->filter();
-
-        foreach ($ratings as $rating) {
-            if ($completedAt->has($rating->id)) {
-                $training->ratings()->updateExistingPivot($rating->id, ['completed_at' => $completedAt->get($rating->id)]);
-            }
-        }
+        $training->ratings()->sync($attributes['ratings']);
+        $ratings = $training->ratings()->get();
 
         // Save the rest
         $training->type = $attributes['type'];
@@ -681,7 +646,7 @@ class TrainingController extends Controller
     }
 
     /**
-     * Complete a single VATSIM rating part of a multi-rating training.
+     * Complete a single rating part of a multi-rating training.
      *
      * @throws AuthorizationException
      */
@@ -852,7 +817,7 @@ class TrainingController extends Controller
         return request()->validate([
             'type' => 'sometimes|required|integer',
             'englishOnly' => 'nullable',
-            'ratings' => 'sometimes|required',
+            'ratings' => 'sometimes|required|array',
             'ratings.*' => 'integer|exists:ratings,id',
         ]);
     }
