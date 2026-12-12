@@ -117,12 +117,21 @@ class UpdateMemberDetails extends Command
         $count = 0;
 
         $membersNotInDivision = User::whereNotIn(config('app.mode'), $divisions)->get();
-        $activeMembersNotInDivision = User::getActiveAtcMembers($membersNotInDivision->pluck('id')->toArray());
+        $activeMembersNotInDivision = User::getActiveAtcMembers($membersNotInDivision->pluck('id')->toArray())
+            ->load(['atcActivity', 'endorsements.areas']);
 
         $activeMembersNotInDivision->each(function ($member) use (&$count) {
 
+            $areaIdsKeptByVisitingEndorsement = $member->visitingAreas()->pluck('id');
+            $atcActivitiesToSetAsInactive = $member->atcActivity
+                ->where('atc_active', true)
+                ->whereNotIn('area_id', $areaIdsKeptByVisitingEndorsement);
+
+            if ($atcActivitiesToSetAsInactive->isEmpty()) {
+                return;
+            }
+
             // Set as ATC Inactive
-            $atcActivitiesToSetAsInactive = $member->atcActivity->where('atc_active', true);
             AtcActivity::whereIn('id', $atcActivitiesToSetAsInactive->pluck('id'))->update(['atc_active' => false]);
 
             $count++;
