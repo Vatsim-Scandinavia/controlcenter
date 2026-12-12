@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\TrainingObject;
 use App\Models\TrainingObjectAttachment;
+use App\Rules\TrainingAttachmentType;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +28,7 @@ class TrainingObjectAttachmentController extends Controller
         $this->authorize('create', TrainingObjectAttachment::class);
 
         $data = $request->validate([
-            'file' => 'required|file|mimes:pdf,xls,xlsx,doc,docx,txt,png,jpg,jpeg',
+            'file' => ['required', 'file', new TrainingAttachmentType],
             'hidden' => 'nullable',
         ]);
 

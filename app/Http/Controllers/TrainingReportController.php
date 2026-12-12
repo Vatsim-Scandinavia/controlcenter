@@ -7,6 +7,7 @@ use App\Models\Position;
 use App\Models\Training;
 use App\Models\TrainingReport;
 use App\Notifications\TrainingReportNotification;
+use App\Rules\TrainingAttachmentType;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
@@ -186,7 +187,7 @@ class TrainingReportController extends Controller
             'report_date' => 'required|date_format:d/m/Y',
             'position' => 'nullable',
             'draft' => 'sometimes',
-            'files.*' => 'sometimes|file|mimes:pdf,xls,xlsx,doc,docx,txt,png,jpg,jpeg|max:10240',
+            'files.*' => ['sometimes', 'file', new TrainingAttachmentType, 'max:10240'],
             'contentimprove' => 'sometimes|nullable|string',
         ]);
     }

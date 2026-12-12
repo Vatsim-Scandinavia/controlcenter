@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class TrainingObjectAttachmentTest extends TestCase
@@ -65,6 +66,62 @@ class TrainingObjectAttachmentTest extends TestCase
         $this->assertDatabaseHas('training_object_attachments', ['id' => $id]);
         $attachments = TrainingObjectAttachment::find($id);
         Storage::disk('test')->assertExists($attachments->first()->file->full_path);
+    }
+
+    #[Test]
+    public function mentor_can_attach_an_alias_file_to_an_existing_report(): void
+    {
+        $aliases = ".tr Turn right heading $1\n.tl Turn left heading $1\n";
+        $file = UploadedFile::fake()->createWithContent('aliases.txt', $aliases)->mimeType('text/troff');
+
+        $this->actingAs($this->report->author)
+            ->postJson(route('training.object.attachment.store', ['trainingObjectType' => 'report', 'trainingObject' => $this->report]), ['file' => $file])
+            ->assertOk();
+
+        $attachment = $this->report->attachments()->sole();
+        $this->assertSame($aliases, Storage::get($attachment->file->full_path));
+    }
+
+    #[Test]
+    #[TestWith(['text/troff'])]
+    #[TestWith(['text/x-troff'])]
+    #[TestWith(['application/x-troff'])]
+    #[TestWith(['text/csv'])]
+    #[TestWith(['text/markdown'])]
+    #[TestWith(['text/x-log'])]
+    public function mentor_can_include_a_text_file_when_creating_a_report(string $mimeType): void
+    {
+        $training = $this->report->training;
+        $file = UploadedFile::fake()->create('notes.TXT', 5, $mimeType);
+
+        $this->actingAs($this->report->author)
+            ->post(route('training.report.store', ['training' => $training]), [
+                'report_date' => today()->format('d/m/Y'),
+                'content' => 'Report with notes.',
+                'files' => [$file],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('training.show', $training));
+
+        $report = $training->reports()->whereKeyNot($this->report->id)->sole();
+        $this->assertSame('notes.TXT', $report->attachments()->sole()->file->name);
+    }
+
+    #[Test]
+    #[TestWith(['aliases.pdf', 'text/troff'])]
+    #[TestWith(['notes.csv', 'text/csv'])]
+    #[TestWith(['notes.md', 'text/markdown'])]
+    #[TestWith(['notes.txt', 'text/html'])]
+    #[TestWith(['aliases.txt', 'application/octet-stream'])]
+    public function unsupported_attachment_types_are_rejected(string $name, string $mimeType): void
+    {
+        $file = UploadedFile::fake()->create($name, 5, $mimeType);
+
+        $this->actingAs($this->report->author)
+            ->postJson(route('training.object.attachment.store', ['trainingObjectType' => 'report', 'trainingObject' => $this->report]), ['file' => $file])
+            ->assertJsonValidationErrors('file');
+
+        $this->assertDatabaseCount('training_object_attachments', 0);
     }
 
     #[Test]
