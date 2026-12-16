@@ -5,9 +5,11 @@ namespace App\Console\Commands;
 use anlutro\LaravelSettings\Facade as Setting;
 use App\Models\Area;
 use App\Models\AtcActivity;
+use App\Models\User;
 use App\Notifications\InactivityNotification;
 use App\Services\AtcActivityService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 
 class UpdateAtcActivity extends Command
 {
@@ -39,29 +41,9 @@ class UpdateAtcActivity extends Command
             $dryRun = true;
         }
 
-        // Get users deemed as active
-        $activeUsers = $atcActivityService->activeControllers($optionalUserIdFilter);
-        $atcActivitiesToSetAsInactive = collect();
-
-        foreach ($activeUsers as $user) {
-
-            if (Setting::get('atcActivityBasedOnTotalHours', true)) {
-
-                $userActivities = $user->atcActivity;
-                $totalHours = $userActivities->sum('hours');
-                $hasAnyGrace = $userActivities->contains(fn (AtcActivity $activity): bool => $activity->isInGracePeriod());
-
-                if ($totalHours < Setting::get('atcActivityRequirement', 10) && ! $hasAnyGrace) {
-                    $userActivities->map(fn ($a) => $atcActivitiesToSetAsInactive->push($a));
-                }
-
-            } else {
-                $user->atcActivity->where('atc_active', true)
-                    ->filter(fn ($a) => $this::hasTooFewHours($a))
-                    ->filter(fn ($a) => $this::notInGracePeriod($a))
-                    ->map(fn ($a) => $atcActivitiesToSetAsInactive->push($a));
-            }
-        }
+        // Get users with an active row that counts, and the rows whose hours and grace period lapsed
+        $activeUsers = $atcActivityService->activeControllers($optionalUserIdFilter)->load(['atcActivity', 'visitingEndorsements.areas']);
+        $atcActivitiesToSetAsInactive = $activeUsers->flatMap(fn (User $user): Collection => $atcActivityService->lapsedActivity($user));
 
         if ($dryRun) {
             $this->info('[DRY RUN] We would have made ' . $atcActivitiesToSetAsInactive->count() . ' areas inactive');
@@ -97,23 +79,5 @@ class UpdateAtcActivity extends Command
         }
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * Check if the member has too few online hours to be considered active.
-     *
-     * @param AtcActivity atcActivity
-     */
-    private static function hasTooFewHours(AtcActivity $atcActivity)
-    {
-        return $atcActivity->hours < Setting::get('atcActivityRequirement', 10);
-    }
-
-    /**
-     * Check if the member is outside of their grace period. Grace period is not set or has expired
-     */
-    private static function notInGracePeriod(AtcActivity $atcActivity): bool
-    {
-        return ! $atcActivity->isInGracePeriod();
     }
 }
