@@ -86,7 +86,7 @@ class SendTrainingInterestNotifications extends Command
                     $training->save();
                     $training->user->notify(new TrainingClosedNotification($training, TrainingStatus::CLOSED_BY_SYSTEM, 'Continued training interest was not confirmed within deadline.'));
                     TrainingActivityController::create($training->id, 'STATUS', TrainingStatus::CLOSED_BY_SYSTEM->value, $oldStatus->value, null, 'Continued training interest was not confirmed within deadline.');
-                } elseif ($requestDeadline->diffInDays(now(), true) == 6 && $requestUpdated->diffInDays(now(), true) != 0 && $lastInterestRequest->expired === InterestStatus::NOT_EXPIRED && $requestConfirmed == null) {
+                } elseif (now()->addDays(6)->isSameDay($requestDeadline) && ! $requestUpdated->isToday() && $lastInterestRequest->expired === InterestStatus::NOT_EXPIRED && $requestConfirmed == null) {
                     // If the interest is not confirmed after 6 days, we remind
                     $this->info('Reminding training ' . $training->id);
 
