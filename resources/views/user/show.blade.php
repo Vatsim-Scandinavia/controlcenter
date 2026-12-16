@@ -49,11 +49,10 @@
 
                     <dt class="pt-2">ATC Active</dt>
                     <dd>
+                        @php $isAtcActive = $user->isAtcActive(); @endphp
+                        <i class="fas fa-circle-{{ $isAtcActive ? 'check' : 'xmark' }} text-{{ $isAtcActive ? 'success' : 'danger' }}"></i> {{ ($totalHours >= 10) ? round($totalHours) : round($totalHours, 1) }} hours
                         @if($user->isVisiting())
-                            <i class="far fa-circle-check text-success"></i>
-                            Visiting
-                        @else
-                            <i class="fas fa-circle-{{ $user->isAtcActive() ? 'check' : 'xmark' }} text-{{ $user->isAtcActive() ? 'success' : 'danger' }}"></i> {{ ($totalHours >= 10) ? round($totalHours) : round($totalHours, 1) }} hours
+                            <span class="badge bg-secondary">Visiting</span>
                         @endif
                     </dd>
 

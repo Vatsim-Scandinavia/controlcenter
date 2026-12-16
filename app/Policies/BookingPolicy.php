@@ -27,14 +27,11 @@ class BookingPolicy
 
     /**
      * Determine whether the user can create bookings.
-     *
-     * @return bool
      */
-    public function create(User $user)
+    public function create(User $user): bool
     {
         return
             $user->isAtcActive() && $user->rating->isGreaterThanOrEqual(VatsimRating::S1)
-            || $user->hasActiveEndorsement('VISITING')
             || $user->getActiveTraining(TrainingStatus::PRE_TRAINING) != null
             || $user->hasPermission('bookings.manage');
     }
@@ -133,7 +130,7 @@ class BookingPolicy
         if (
             $position->area_id !== null &&
             ! Setting::get('atcActivityBasedOnTotalHours') &&
-            ! app(AtcActivityService::class)->countedActivity($user)->contains('area_id', $position->area_id)
+            ! app(AtcActivityService::class)->isAtcActive($user, $position->area)
         ) {
             return $this->deny('You are not active in the area that this position belongs to.');
         }

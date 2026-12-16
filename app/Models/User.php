@@ -224,6 +224,19 @@ class User extends Authenticatable
     }
 
     /**
+     * Users outside our division, including users with no (sub)division.
+     * The opposite of scopeInDivision().
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOutsideDivision(Builder $query): void
+    {
+        $column = $query->qualifyColumn(config('app.mode'));
+
+        $query->where(fn (Builder $query): Builder => $query->whereNull($column)->orWhereNotIn($column, self::divisionCodes()));
+    }
+
+    /**
      * The (sub)division codes whose users are in our division.
      *
      * @return array<int, string>

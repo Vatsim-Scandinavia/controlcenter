@@ -94,15 +94,18 @@ class AtcActivityService
     }
 
     /**
-     * Whether the user may control online, optionally in one area.
+     * Whether the user may control online, optionally in one area: they are
+     * active as ATC, have an active training, or recently completed one.
      * Without an area it matches whereAllowedToControlOnline().
+     *
+     * A Visiting endorsement does not grant this on its own: a Visitor must
+     * be active as ATC, like a Member.
      */
     public function isAllowedToControlOnline(User $user, ?Area $area = null): bool
     {
         $user->loadMissing('trainings');
 
-        return $user->isVisiting($area)
-            || $this->isAtcActive($user, $area)
+        return $this->isAtcActive($user, $area)
             || $user->hasActiveTrainings(false, $area)
             || $user->hasRecentlyCompletedTraining();
     }
@@ -207,8 +210,7 @@ class AtcActivityService
     public function whereAllowedToControlOnline(Builder $users): Builder
     {
         return $users->where(function (Builder $query): void {
-            $query->whereHas('visitingEndorsements', fn (Builder $endorsement): Builder => $endorsement->current())
-                ->orWhere(fn (Builder $query): Builder => $this->whereAtcActive($query))
+            $this->whereAtcActive($query)
                 ->orWhereHas('trainings', fn (Builder $training): Builder => $training->active())
                 ->orWhereHas('trainings', fn (Builder $training): Builder => $training->recentlyCompletedStandard());
         });
@@ -416,36 +418,6 @@ class AtcActivityService
         $user->unsetRelation('atcActivity');
 
         return $granted;
-    }
-
-    /**
-     * Users with an active AtcActivity row in the area, with that row's
-     * last_online, hours_in_period, hours and grace_until selected
-     * onto each user.
-     *
-     * @return Collection<int, User>
-     */
-    public function activeInArea(Area $area): Collection
-    {
-        $query = User::join('atc_activities', 'users.id', '=', 'atc_activities.user_id')
-            ->where('atc_activities.area_id', $area->id)
-            ->where('atc_activities.atc_active', true)
-            ->select('users.*', 'atc_activities.last_online', 'atc_activities.hours_in_period', 'atc_activities.hours', 'atc_activities.grace_until')
-            ->with(['endorsements']);
-
-        if (Setting::get('atcActivityBasedOnTotalHours')) {
-            $query->where(function (Builder $query): void {
-                $query->where('atc_activities.grace_until', '>', now())
-                    ->orWhere('atc_activities.hours', '>=', 0);
-            });
-        } else {
-            $query->where(function (Builder $query): void {
-                $query->where('atc_activities.grace_until', '>', now())
-                    ->orWhere('atc_activities.hours', '>=', Setting::get('atcActivityRequirement', 10));
-            });
-        }
-
-        return $query->get();
     }
 
     /**
