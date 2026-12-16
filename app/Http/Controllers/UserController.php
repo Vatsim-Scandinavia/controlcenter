@@ -21,6 +21,7 @@ use GuzzleHttp\Exception\RequestException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\Factory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -107,12 +108,9 @@ class UserController extends Controller
     {
         $this->authorize('index', \Auth::user());
 
-        if (config('app.mode') == 'subdivision') {
-            $subdivisions = array_map('trim', explode(',', Setting::get('trainingSubDivisions')));
-            $users = User::whereNotIn('subdivision', $subdivisions)->get();
-        } else {
-            $users = User::whereNot('division', config('app.owner_code'))->get();
-        }
+        $users = User::whereNot(fn (Builder $query): Builder => $query->inDivision())
+            ->with('visitingEndorsements')
+            ->get();
 
         return view('user.other', compact('users'));
     }

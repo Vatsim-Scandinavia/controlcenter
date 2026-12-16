@@ -10,7 +10,6 @@ use App\Models\AtcActivity;
 use App\Models\Endorsement;
 use App\Models\Rating;
 use App\Models\Training;
-use App\Models\User;
 use App\Notifications\TrainingClosedNotification;
 use App\Services\DivisionApi\DivisionApiError;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -260,7 +259,7 @@ class TrainingService
 
             // Apply activity only if user belongs to accepted divisions.
             // Visitors should manually be granted visitor endorsement, hence not covered here.
-            if ($this->isUserInDivision($training->user)) {
+            if ($training->user->isInDivision()) {
 
                 try {
                     $activity = AtcActivity::where('user_id', $training->user->id)->where('area_id', $training->area->id)->firstOrFail();
@@ -278,14 +277,5 @@ class TrainingService
                 }
             }
         }
-    }
-
-    public function isUserInDivision(User $user): bool
-    {
-        if (config('app.mode') === 'subdivision') {
-            return in_array($user->subdivision, array_map('trim', explode(',', Setting::get('trainingSubDivisions'))));
-        }
-
-        return $user->division === config('app.owner_code');
     }
 }

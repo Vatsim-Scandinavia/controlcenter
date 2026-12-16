@@ -9,6 +9,7 @@ use App\Helpers\TrainingStatus;
 use App\Helpers\VatsimRating;
 use App\Services\PermissionMatrix;
 use App\Support\AreaScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -217,13 +218,56 @@ class User extends Authenticatable
     }
 
     /**
-     * Check if the user is associated with our organisation
+     * Check if the user belongs to the owning (sub)division itself.
+     *
+     * Narrower than isInDivision(): in subdivision mode it ignores the other
+     * subdivisions accepted for training.
      */
     public function isMember(): bool
     {
         return
             (config('app.mode') == 'subdivision' && $this->subdivision == config('app.owner_code'))
             || (config('app.mode') == 'division' && $this->division == config('app.owner_code'));
+    }
+
+    /**
+     * Check if the user is in our division: the one whose trainings, mentors
+     * and ATC activity we manage. In division mode that is the owning
+     * division. In subdivision mode it is the owning subdivision plus the
+     * subdivisions accepted for training. Matches scopeInDivision().
+     */
+    public function isInDivision(): bool
+    {
+        return in_array($this->{config('app.mode')}, self::divisionCodes(), true);
+    }
+
+    /**
+     * Users in our division. Matches isInDivision().
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeInDivision(Builder $query): void
+    {
+        $query->whereIn($query->qualifyColumn(config('app.mode')), self::divisionCodes());
+    }
+
+    /**
+     * The (sub)division codes whose users are in our division.
+     *
+     * @return array<int, string>
+     */
+    private static function divisionCodes(): array
+    {
+        if (config('app.mode') !== 'subdivision') {
+            return [config('app.owner_code')];
+        }
+
+        $acceptedSubdivisions = array_map('trim', explode(',', (string) Setting::get('trainingSubDivisions')));
+
+        return array_values(array_unique(array_filter(
+            [config('app.owner_code'), ...$acceptedSubdivisions],
+            fn (?string $code): bool => $code !== null && $code !== '',
+        )));
     }
 
     /**
