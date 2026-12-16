@@ -6,6 +6,7 @@ use App\Helpers\LogName;
 use App\Helpers\VatsimRating;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -47,7 +48,10 @@ class Position extends Model
         return $this->belongsToMany(Booking::class, 'id', 'position_id');
     }
 
-    public function area()
+    /**
+     * @return BelongsTo<Area, $this>
+     */
+    public function area(): BelongsTo
     {
         return $this->belongsTo(Area::class);
     }

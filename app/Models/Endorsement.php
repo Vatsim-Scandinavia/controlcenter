@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Helpers\LogName;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -28,7 +29,10 @@ class Endorsement extends Model
             ->dontLogEmptyChanges();
     }
 
-    public function ratings()
+    /**
+     * @return BelongsToMany<Rating, $this>
+     */
+    public function ratings(): BelongsToMany
     {
         return $this->belongsToMany(Rating::class);
     }
@@ -38,7 +42,10 @@ class Endorsement extends Model
         return $this->belongsToMany(Position::class);
     }
 
-    public function areas()
+    /**
+     * @return BelongsToMany<Area, $this>
+     */
+    public function areas(): BelongsToMany
     {
         return $this->belongsToMany(Area::class);
     }

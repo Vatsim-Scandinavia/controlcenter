@@ -20,8 +20,6 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\RequestException;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Contracts\Foundation\Application;
-use Illuminate\Contracts\View\Factory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,7 +57,7 @@ class UserController extends Controller
         $apiUsers = [];
         $ccUsers = User::pluck('id');
         $ccUsersHours = AtcActivity::all();
-        $ccUsersActive = $atcActivityService->activeControllers()->pluck('id');
+        $ccUsersActive = $atcActivityService->whereAtcActive(User::ratedS1OrAbove())->pluck('id');
 
         if (config('vatsim.core_api_token')) {
             foreach ($response as $data) {
@@ -117,11 +115,9 @@ class UserController extends Controller
     /**
      * Display the specified resource.
      *
-     * @return Application|Factory|View|void
-     *
      * @throws AuthorizationException
      */
-    public function show(User $user, StatisticsService $statisticsService)
+    public function show(User $user, StatisticsService $statisticsService, AtcActivityService $atcActivityService): View
     {
         $this->authorize('view', $user);
 
@@ -146,10 +142,10 @@ class UserController extends Controller
         $types = TrainingController::$types;
         $endorsements = $user->endorsements->whereIn('type', ['EXAMINER', 'FACILITY', 'SOLO', VisitingEndorsement::TYPE])->sortBy([['expired', 'asc'], ['revoked', 'asc']]);
 
-        // Get hours and grace per area
+        // Get hours and grace per area. The total only adds areas where the user's activity counts.
         $atcActivityHours = [];
-        $totalHours = 0;
-        $atcActivites = AtcActivity::where('user_id', $user->id)->get();
+        $totalHours = $atcActivityService->countedActivity($user)->sum('hours');
+        $atcActivites = $user->atcActivity;
 
         foreach ($areas as $area) {
             $activity = $atcActivites->firstWhere('area_id', $area->id);
@@ -157,11 +153,10 @@ class UserController extends Controller
             if ($activity) {
 
                 $atcActivityHours[$area->id]['hours'] = $activity->hours;
-                $totalHours += $activity->hours;
 
                 $atcActivityHours[$area->id]['graced'] = $activity->isInGracePeriod();
 
-                $atcActivityHours[$area->id]['active'] = ($activity->atc_active) ? true : false;
+                $atcActivityHours[$area->id]['active'] = $atcActivityService->isAtcActive($user, $area);
 
             } else {
                 $atcActivityHours[$area->id]['hours'] = 0;

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use anlutro\LaravelSettings\Facade as Setting;
 use App\Helpers\LogName;
 use App\Helpers\TrainingStatus;
 use App\Helpers\VatsimRating;
@@ -42,22 +41,18 @@ class BookingService
      */
     public function getBookablePositions(User $user)
     {
-        // Moderators and above can book any position
-        if ($user->hasPermission('bookings.bypass-restrictions')) {
+        // Staff who manage bookings can book any position
+        if ($user->hasPermission('bookings.manage')) {
             return Position::all();
         }
 
-        // Users with a rating of S1 or above can book positions up to their rating
+        // Users with a rating of S1 or above can book positions up to their rating, where their activity allows it
         $positions = new Collection();
 
         if ($user->rating->isGreaterThanOrEqual(VatsimRating::S1)) {
-            if (Setting::get('atcActivityBasedOnTotalHours')) {
-                $positions = Position::where('rating', '<=', $user->rating->value)->get();
-            } else {
-                $activeAreas = $this->atcActivityService->countedActivity($user)->pluck('area_id');
-                $positionsInAreas = Position::whereIn('area_id', $activeAreas)->where('rating', '<=', $user->rating->value)->get();
-                $positions = $positions->merge($positionsInAreas);
-            }
+            $positions = Position::with('area')->where('rating', '<=', $user->rating->value)->get()
+                ->filter(fn (Position $position): bool => $position->area === null || $this->atcActivityService->activityAllowsBookingIn($user, $position->area))
+                ->values();
         }
 
         if ($user->getActiveTraining(TrainingStatus::PRE_TRAINING)) {

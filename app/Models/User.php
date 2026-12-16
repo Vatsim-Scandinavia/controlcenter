@@ -91,7 +91,10 @@ class User extends Authenticatable
         })->get();
     }
 
-    public function endorsements()
+    /**
+     * @return HasMany<Endorsement, $this>
+     */
+    public function endorsements(): HasMany
     {
         return $this->hasMany(Endorsement::class);
     }
@@ -155,7 +158,10 @@ class User extends Authenticatable
         return $this->hasMany(Task::class, 'assignee_user_id');
     }
 
-    public function atcActivity()
+    /**
+     * @return HasMany<AtcActivity, $this>
+     */
+    public function atcActivity(): HasMany
     {
         return $this->hasMany(AtcActivity::class);
     }
@@ -221,6 +227,29 @@ class User extends Authenticatable
     public function scopeInDivision(Builder $query): void
     {
         $query->whereIn($query->qualifyColumn(config('app.mode')), self::divisionCodes());
+    }
+
+    /**
+     * Users outside our division, including users with no (sub)division.
+     * The opposite of scopeInDivision().
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOutsideDivision(Builder $query): void
+    {
+        $column = $query->qualifyColumn(config('app.mode'));
+
+        $query->where(fn (Builder $query): Builder => $query->whereNull($column)->orWhereNotIn($column, self::divisionCodes()));
+    }
+
+    /**
+     * Users rated S1 or above.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeRatedS1OrAbove(Builder $query): void
+    {
+        $query->where($query->qualifyColumn('rating'), '>=', VatsimRating::S1->value);
     }
 
     /**

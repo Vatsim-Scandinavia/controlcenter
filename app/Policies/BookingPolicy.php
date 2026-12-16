@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use anlutro\LaravelSettings\Facade as Setting;
 use App\Helpers\TrainingStatus;
 use App\Helpers\VatsimRating;
 use App\Models\Booking;
@@ -27,14 +26,11 @@ class BookingPolicy
 
     /**
      * Determine whether the user can create bookings.
-     *
-     * @return bool
      */
-    public function create(User $user)
+    public function create(User $user): bool
     {
         return
             $user->isAtcActive() && $user->rating->isGreaterThanOrEqual(VatsimRating::S1)
-            || $user->hasActiveEndorsement('VISITING')
             || $user->getActiveTraining(TrainingStatus::PRE_TRAINING) != null
             || $user->hasPermission('bookings.manage');
     }
@@ -105,8 +101,7 @@ class BookingPolicy
 
     /**
      * Determine whether the user can book this position: up to their rating, in
-     * an area where their activity counts (unless activity is based on total
-     * hours), or in the area of their training.
+     * an area where their activity allows it, or in the area of their training.
      *
      * @return mixed
      */
@@ -130,11 +125,7 @@ class BookingPolicy
             return $this->deny('You are not authorized to book this position!');
         }
 
-        if (
-            $position->area_id !== null &&
-            ! Setting::get('atcActivityBasedOnTotalHours') &&
-            ! app(AtcActivityService::class)->countedActivity($user)->contains('area_id', $position->area_id)
-        ) {
+        if ($position->area_id !== null && ! app(AtcActivityService::class)->activityAllowsBookingIn($user, $position->area)) {
             return $this->deny('You are not active in the area that this position belongs to.');
         }
 

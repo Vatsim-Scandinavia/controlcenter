@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use anlutro\LaravelSettings\Facade as Setting;
+use App\Helpers\TrainingStatus;
 use App\Helpers\VatsimRating;
 use App\Http\Middleware\ApiToken;
 use App\Models\Area;
@@ -238,6 +239,28 @@ class BookingTest extends TestCase
         ];
     }
 
+    #[Test]
+    public function a_visitor_who_is_not_atc_active_cannot_create_bookings(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $area = Area::factory()->create();
+        $visitor = $this->createVisitor($area);
+        $visitor->atcActivity()->create(['area_id' => $area->id, 'hours' => 0, 'atc_active' => false]);
+
+        $this->assertFalse($visitor->can('create', Booking::class));
+    }
+
+    #[Test]
+    public function a_visitor_who_is_atc_active_can_create_bookings(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $area = Area::factory()->create();
+        $visitor = $this->createVisitor($area);
+        $visitor->atcActivity()->create(['area_id' => $area->id, 'hours' => 40, 'atc_active' => true]);
+
+        $this->assertTrue($visitor->can('create', Booking::class));
+    }
+
     /**
      * Validate that a booking cannot be created with the same start and end date.
      */
@@ -421,12 +444,67 @@ class BookingTest extends TestCase
     }
 
     #[Test]
-    public function store_skips_the_area_check_when_activity_is_based_on_total_hours(): void
+    public function total_hours_visitor_can_only_book_in_endorsed_areas(): void
     {
         Setting::set('atcActivityBasedOnTotalHours', true);
-        [$visitor, , $otherPosition] = $this->visitorWithActivityInTwoAreas();
+        [$visitor, $endorsedPosition, $otherPosition] = $this->visitorWithActivityInTwoAreas();
 
-        $this->createBooking($visitor, $otherPosition);
+        $positions = $this->app->make(BookingService::class)->getBookablePositions($visitor);
+        $this->assertTrue($positions->contains('id', $endorsedPosition->id));
+        $this->assertFalse($positions->contains('id', $otherPosition->id));
+
+        $this->actingAs($visitor)->post(route('booking.store'), $this->bookingRequest($otherPosition))->assertForbidden();
+        $this->createBooking($visitor, $endorsedPosition);
+    }
+
+    /**
+     * Neither can book by activity, but the Member's training and the
+     * Visitor's existing booking get them past the create check.
+     */
+    #[Test]
+    public function total_hours_inactive_users_can_only_book_by_activity_when_inactive_controlling_is_allowed(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', true);
+        Setting::set('atcActivityAllowInactiveControlling', false);
+        $trainingArea = Area::factory()->create();
+        $otherArea = Area::factory()->create();
+        $trainingPosition = Position::factory()->create(['area_id' => $trainingArea->id, 'rating' => VatsimRating::S1->value]);
+        $otherPosition = Position::factory()->create(['area_id' => $otherArea->id, 'rating' => VatsimRating::S1->value]);
+        $trainee = User::factory()->member()->create(['rating' => VatsimRating::S1->value]);
+        $training = Training::factory()->create(['user_id' => $trainee->id, 'area_id' => $trainingArea->id, 'status' => TrainingStatus::ACTIVE_TRAINING]);
+        $training->ratings()->attach(Rating::factory()->create(['vatsim_rating' => VatsimRating::S2]));
+        $visitor = $this->createVisitor($otherArea);
+        $visitor->atcActivity()->create(['area_id' => $otherArea->id, 'hours' => 0, 'atc_active' => false]);
+        $visitorBooking = Booking::factory()->create(['user_id' => $visitor->id, 'position_id' => $otherPosition->id]);
+        $service = $this->app->make(BookingService::class);
+
+        $this->assertEquals([$trainingPosition->id], $service->getBookablePositions($trainee)->pluck('id')->all());
+        $this->assertTrue($service->getBookablePositions($visitor)->isEmpty());
+        $this->actingAs($trainee)->post(route('booking.store'), $this->bookingRequest($otherPosition))->assertForbidden();
+        $this->actingAs($visitor)->post('/booking/update', ['id' => $visitorBooking->id, ...$this->bookingRequest($otherPosition)])
+            ->assertForbidden()
+            ->assertSee('You are not active in the area that this position belongs to.');
+        $this->createBooking($trainee, $trainingPosition);
+
+        Setting::set('atcActivityAllowInactiveControlling', true);
+
+        $this->assertTrue($service->getBookablePositions($visitor)->contains('id', $otherPosition->id));
+        $this->createBooking($trainee, $otherPosition);
+    }
+
+    #[Test]
+    public function positions_in_an_area_with_only_an_inactive_row_are_not_bookable(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $activeArea = Area::factory()->create();
+        $inactiveArea = Area::factory()->create();
+        $inactivePosition = Position::factory()->create(['area_id' => $inactiveArea->id, 'rating' => VatsimRating::S1->value]);
+        $user = User::factory()->member()->create(['rating' => VatsimRating::S1->value]);
+        $user->atcActivity()->create(['area_id' => $activeArea->id, 'atc_active' => true, 'hours' => 20]);
+        $user->atcActivity()->create(['area_id' => $inactiveArea->id, 'atc_active' => false, 'hours' => 0]);
+
+        $this->assertFalse($this->app->make(BookingService::class)->getBookablePositions($user)->contains('id', $inactivePosition->id));
+        $this->actingAs($user)->post(route('booking.store'), $this->bookingRequest($inactivePosition))->assertForbidden();
     }
 
     /**
@@ -654,6 +732,7 @@ class BookingTest extends TestCase
             'rating' => VatsimRating::S2->value,
             'callsign' => 'TEST_TWR',
             'name' => 'Test Tower',
+            'area_id' => $training->area_id,
         ]);
 
         $bookingRequest = [

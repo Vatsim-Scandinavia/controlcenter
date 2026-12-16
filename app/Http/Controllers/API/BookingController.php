@@ -18,6 +18,10 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
+/**
+ * @todo Not implemented: store() and update() do not check the controller's ATC
+ * activity or area, unlike BookingPolicy::position().
+ */
 class BookingController extends Controller
 {
     /*public function __construct()

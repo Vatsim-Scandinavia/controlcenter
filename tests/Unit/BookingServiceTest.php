@@ -307,13 +307,16 @@ class BookingServiceTest extends TestCase
     }
 
     #[Test]
-    public function user_with_bypass_permission_can_book_all_positions(): void
+    public function only_staff_who_manage_bookings_can_book_all_positions(): void
     {
         Position::factory()->count(2)->create();
+        $eventStaff = User::factory()->create(['rating' => VatsimRating::S1->value]);
+        $eventStaff->roleAssignments()->create(['role' => 'event-staff', 'area_id' => null]);
         $mentor = User::factory()->create(['rating' => VatsimRating::S1->value]);
         $mentor->roleAssignments()->create(['role' => 'mentor', 'area_id' => Area::factory()->create()->id]);
 
-        $this->assertEquals(Position::count(), $this->service->getBookablePositions($mentor)->count());
+        $this->assertCount(Position::count(), $this->service->getBookablePositions($eventStaff));
+        $this->assertEmpty($this->service->getBookablePositions($mentor));
     }
 
     #[Test]
@@ -342,7 +345,8 @@ class BookingServiceTest extends TestCase
         Setting::set('atcActivityBasedOnTotalHours', true);
 
         $tower = Position::factory()->create(['rating' => VatsimRating::S2->value]);
-        $user = User::factory()->create(['rating' => VatsimRating::S2->value]);
+        $user = User::factory()->member()->create(['rating' => VatsimRating::S2->value]);
+        $user->atcActivity()->create(['area_id' => Area::factory()->create()->id, 'hours' => 100, 'atc_active' => true]);
 
         $positions = $this->service->getBookablePositions($user);
 
