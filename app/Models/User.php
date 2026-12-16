@@ -9,7 +9,6 @@ use App\Helpers\TrainingStatus;
 use App\Helpers\VatsimRating;
 use App\Services\PermissionMatrix;
 use App\Support\AreaScope;
-use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -377,15 +376,13 @@ class User extends Authenticatable
      */
     public function hasActiveTrainings(bool $includeWaiting, ?Area $area = null): bool
     {
-        $minStatus = $includeWaiting ? TrainingStatus::IN_QUEUE : TrainingStatus::PRE_TRAINING;
-
         if ($this->relationLoaded('trainings')) {
             $trainings = $area ? $this->trainings->where('area_id', $area->id) : $this->trainings;
 
-            return $trainings->filter(fn (Training $t) => $t->status->isGreaterThanOrEqual($minStatus))->isNotEmpty();
+            return $trainings->contains(fn (Training $training): bool => $training->isActive($includeWaiting));
         }
 
-        $query = $this->trainings()->where('status', '>=', $minStatus->value);
+        $query = $this->trainings()->active($includeWaiting);
 
         if ($area) {
             $query->where('area_id', $area->id);
@@ -437,19 +434,12 @@ class User extends Authenticatable
 
     /**
      * Return if the user has recently finished a training
-     *
-     * @param  string  $type
-     * @return bool
      */
-    public function hasRecentlyCompletedTraining()
+    public function hasRecentlyCompletedTraining(): bool
     {
-        $training = $this->trainings->where('status', TrainingStatus::COMPLETED)->where('closed_at', '>', Carbon::now()->subDays(7))->first();
+        $training = $this->trainings->first(fn (Training $training): bool => $training->isRecentlyCompleted());
 
-        if ($training == null || $training->isFacilityTraining() || $training->type != 1) {
-            return false;
-        }
-
-        return true;
+        return $training?->isRecentlyCompletedStandard() === true;
     }
 
     /**
