@@ -11,6 +11,7 @@ use App\Services\PermissionMatrix;
 use App\Support\AreaScope;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -120,6 +121,14 @@ class User extends Authenticatable
     public function endorsements()
     {
         return $this->hasMany(Endorsement::class);
+    }
+
+    /**
+     * The user's Visiting endorsements, current or not.
+     */
+    public function visitingEndorsements(): HasMany
+    {
+        return $this->hasMany(VisitingEndorsement::class);
     }
 
     public function trainings()
@@ -443,22 +452,14 @@ class User extends Authenticatable
     }
 
     /**
-     * Return if user is visiting
-     *
-     * @return bool
+     * Return if the user holds a current Visiting endorsement, optionally
+     * one that covers the area.
      */
-    public function isVisiting(?Area $area = null)
+    public function isVisiting(?Area $area = null): bool
     {
-        if ($area == null) {
-            return $this->endorsements->where('type', 'VISITING')->where('revoked', false)->where('expired', false)->count();
-        }
-
-        // Check if the user has an active examiner endorsement for the area
-        if ($this->endorsements->where('type', 'VISITING')->where('revoked', false)->where('expired', false)->first()) {
-            return $this->endorsements->where('type', 'VISITING')->where('revoked', false)->where('expired', false)->first()->areas()->wherePivot('area_id', $area->id)->count();
-        }
-
-        return false;
+        return $this->visitingEndorsements->contains(
+            fn (VisitingEndorsement $endorsement): bool => $endorsement->isCurrent() && ($area === null || $endorsement->coversArea($area))
+        );
     }
 
     /**

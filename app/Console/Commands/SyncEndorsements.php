@@ -9,6 +9,7 @@ use App\Models\Rating;
 use App\Models\User;
 use App\Services\DivisionApi\DivisionApiError;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 
 class SyncEndorsements extends Command
 {
@@ -79,9 +80,7 @@ class SyncEndorsements extends Command
                     return $user->isAtcActive($rating->areas->first());
                 });
 
-                $relevantVisitingUsers = User::whereHas('endorsements', function ($query) {
-                    $query->where('type', 'VISITING')->where('revoked', false)->where('expired', false);
-                })->get();
+                $relevantVisitingUsers = User::whereHas('visitingEndorsements', fn (Builder $query): Builder => $query->current())->get();
 
                 $relevantUsers = $relevantActiveUsers->merge($relevantVisitingUsers);
 
