@@ -12,7 +12,6 @@ use App\Models\Rating;
 use App\Models\Training;
 use App\Notifications\TrainingClosedNotification;
 use App\Services\DivisionApi\DivisionApiError;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -248,9 +247,10 @@ class TrainingService
      * Set the user active for the training area, gated by the total-hours setting,
      * training type, and division membership.
      *
-     * Repeat calls restart the activity grace period on purpose: finishing another
-     * training earns a fresh window, even when the current one is still running.
-     * The activation itself is idempotent.
+     * Repeat calls extend the activity grace period on purpose: finishing another
+     * training earns a fresh window from now, even when the current one is still
+     * running. A longer window already running is kept. The activation itself is
+     * idempotent.
      */
     public function activateAtcForTraining(Training $training): void
     {
@@ -261,20 +261,11 @@ class TrainingService
             // Visitors should manually be granted visitor endorsement, hence not covered here.
             if ($training->user->isInDivision()) {
 
-                try {
-                    $activity = AtcActivity::where('user_id', $training->user->id)->where('area_id', $training->area->id)->firstOrFail();
-                    $activity->atc_active = true;
-                    $activity->start_of_grace_period = now();
-                    $activity->save();
-                } catch (ModelNotFoundException $e) {
-                    AtcActivity::create([
-                        'user_id' => $training->user->id,
-                        'area_id' => $training->area->id,
-                        'hours' => 0,
-                        'atc_active' => true,
-                        'start_of_grace_period' => now(),
-                    ]);
-                }
+                AtcActivity::grantGracePeriod(
+                    $training->user,
+                    $training->area,
+                    now()->addMonths((int) Setting::get('atcActivityGracePeriod', 12)),
+                );
             }
         }
     }

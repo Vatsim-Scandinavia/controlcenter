@@ -159,11 +159,7 @@ class UserController extends Controller
                 $atcActivityHours[$area->id]['hours'] = $activity->hours;
                 $totalHours += $activity->hours;
 
-                if ($activity->start_of_grace_period) {
-                    $atcActivityHours[$area->id]['graced'] = $activity->start_of_grace_period->addMonths((int) Setting::get('atcActivityGracePeriod', 12))->gt(now());
-                } else {
-                    $atcActivityHours[$area->id]['graced'] = false;
-                }
+                $atcActivityHours[$area->id]['graced'] = $activity->isInGracePeriod();
 
                 $atcActivityHours[$area->id]['active'] = ($activity->atc_active) ? true : false;
 

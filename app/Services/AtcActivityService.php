@@ -29,7 +29,7 @@ class AtcActivityService
             $atLeastOneAreaActive = AtcActivity::where('user_id', $user->id)->where('atc_active', true)->exists();
 
             $hasEnoughHours = $user->atcActivity->sum('hours') >= Setting::get('atcActivityRequirement', 10);
-            $isInGracePeriod = $user->atcActivity->where('start_of_grace_period', '>', now()->subMonths(Setting::get('atcActivityGracePeriod', 12)))->count() > 0;
+            $isInGracePeriod = $user->atcActivity->contains(fn (AtcActivity $activity): bool => $activity->isInGracePeriod());
 
             return $atLeastOneAreaActive && ($hasEnoughHours || $isInGracePeriod);
         }
@@ -100,7 +100,7 @@ class AtcActivityService
 
     /**
      * Users with an active AtcActivity row in the area, with that row's
-     * last_online, hours_in_period, hours and start_of_grace_period selected
+     * last_online, hours_in_period, hours and grace_until selected
      * onto each user.
      *
      * @return Collection<int, User>
@@ -110,17 +110,17 @@ class AtcActivityService
         $query = User::join('atc_activities', 'users.id', '=', 'atc_activities.user_id')
             ->where('atc_activities.area_id', $area->id)
             ->where('atc_activities.atc_active', true)
-            ->select('users.*', 'atc_activities.last_online', 'atc_activities.hours_in_period', 'atc_activities.hours', 'atc_activities.start_of_grace_period')
+            ->select('users.*', 'atc_activities.last_online', 'atc_activities.hours_in_period', 'atc_activities.hours', 'atc_activities.grace_until')
             ->with(['endorsements']);
 
         if (Setting::get('atcActivityBasedOnTotalHours')) {
             $query->where(function (Builder $query): void {
-                $query->where('atc_activities.start_of_grace_period', '>', now()->subMonths(Setting::get('atcActivityGracePeriod', 12)))
+                $query->where('atc_activities.grace_until', '>', now())
                     ->orWhere('atc_activities.hours', '>=', 0);
             });
         } else {
             $query->where(function (Builder $query): void {
-                $query->where('atc_activities.start_of_grace_period', '>', now()->subMonths(Setting::get('atcActivityGracePeriod', 12)))
+                $query->where('atc_activities.grace_until', '>', now())
                     ->orWhere('atc_activities.hours', '>=', Setting::get('atcActivityRequirement', 10));
             });
         }
