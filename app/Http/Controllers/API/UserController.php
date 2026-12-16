@@ -9,9 +9,11 @@ use App\Models\Area;
 use App\Models\Endorsement;
 use App\Models\User;
 use App\Models\VisitingEndorsement;
+use App\Services\AtcActivityService;
 use Dedoc\Scramble\Attributes\Api;
 use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
@@ -42,7 +44,7 @@ class UserController extends Controller
         description: 'The matching users, wrapped in a `data` array. Each user always includes `id`, `rating`, and `atc_active`; all other fields and relations appear only when requested via the `include[]` query parameter.',
         type: "array{data: array<int, array{id: int, rating: 'INA'|'SUS'|'OBS'|'S1'|'S2'|'S3'|'C1'|'C3'|'I1'|'I3'|'SUP'|'ADM', atc_active: bool, email?: string, first_name?: string, last_name?: string, region?: string, division?: string, subdivision?: string, atc_active_areas?: array<string, bool>, endorsements?: mixed, roles?: mixed, training?: mixed}>}",
     )]
-    public function index(Request $request)
+    public function index(Request $request, AtcActivityService $atcActivityService): JsonResponse
     {
         $returnUsers = collect();
 
@@ -86,7 +88,8 @@ class UserController extends Controller
         $paramOnlyActive = (isset($parameters['onlyAtcActive']) && boolval($parameters['onlyAtcActive'])) ? $paramOnlyActive = true : $paramOnlyActive = false;
 
         // Gather which data to include in queries for optimisation
-        $queryInclude = [];
+        // isAtcActive and the activeAreas field read these for every user
+        $queryInclude = ['atcActivity', 'visitingEndorsements.areas'];
         ($paramIncludeEndorsements) ? array_push($queryInclude, 'endorsements', 'endorsements.areas', 'endorsements.ratings', 'endorsements.positions') : null;
         ($paramIncludeRoles) ? array_push($queryInclude, 'roleAssignments') : null;
         ($paramIncludeTraining) ? array_push($queryInclude, 'trainings', 'trainings.ratings', 'trainings.area') : null;
@@ -99,9 +102,7 @@ class UserController extends Controller
             $returnUsers = User::inDivision();
 
             if ($paramOnlyActive) {
-                $returnUsers = $returnUsers->whereHas('atcActivity', function ($query) {
-                    $query->where('atc_active', true);
-                });
+                $returnUsers = $atcActivityService->whereAtcActive($returnUsers);
             }
             $returnUsers = $returnUsers->with($queryInclude)->get();
         }
@@ -111,9 +112,7 @@ class UserController extends Controller
                 $q->where('expired', false)->where('revoked', false);
             })->whereNotIn('id', $returnUsers->pluck('id'));
             if ($paramOnlyActive) {
-                $endorsementUsers = $endorsementUsers->whereHas('atcActivity', function ($query) {
-                    $query->where('atc_active', true);
-                });
+                $endorsementUsers = $atcActivityService->whereAtcActive($endorsementUsers);
             }
             $endorsementUsers = $endorsementUsers->with($queryInclude)->get();
 
@@ -123,9 +122,7 @@ class UserController extends Controller
         if ($paramIncludeRoles) {
             $roleUsers = User::whereHas('roleAssignments')->whereNotIn('id', $returnUsers->pluck('id'));
             if ($paramOnlyActive) {
-                $roleUsers = $roleUsers->whereHas('atcActivity', function ($query) {
-                    $query->where('atc_active', true);
-                });
+                $roleUsers = $atcActivityService->whereAtcActive($roleUsers);
             }
             $roleUsers = $roleUsers->with($queryInclude)->get();
 
@@ -137,9 +134,7 @@ class UserController extends Controller
                 $q->where('status', '>=', TrainingStatus::IN_QUEUE);
             })->whereNotIn('id', $returnUsers->pluck('id'));
             if ($paramOnlyActive) {
-                $trainingUsers = $trainingUsers->whereHas('atcActivity', function ($query) {
-                    $query->where('atc_active', true);
-                });
+                $trainingUsers = $atcActivityService->whereAtcActive($trainingUsers);
             }
             $trainingUsers = $trainingUsers->with($queryInclude)->get();
 
@@ -188,7 +183,7 @@ class UserController extends Controller
         //
         // Return the final result
         //
-        $returnUsers = $this->mapUsers($returnUsers, $paramIncludeName, $paramIncludeEmail, $paramIncludeDivisions, $paramIncludeActiveAreas, $paramIncludeEndorsements, $paramIncludeRoles, $paramIncludeTraining);
+        $returnUsers = $this->mapUsers($atcActivityService, $returnUsers, $paramIncludeName, $paramIncludeEmail, $paramIncludeDivisions, $paramIncludeActiveAreas, $paramIncludeEndorsements, $paramIncludeRoles, $paramIncludeTraining);
         $returnUsers = $returnUsers->sortBy('id')->values();
 
         return response()->json(['data' => $returnUsers], 200);
@@ -199,9 +194,11 @@ class UserController extends Controller
      *
      * @return Collection
      */
-    private function mapUsers(Collection $users, bool $includeName, bool $includeEmail, bool $includeDivisions, bool $includeActiveAreas, bool $includeEndorsements, bool $includeRoles, bool $includeTraining)
+    private function mapUsers(AtcActivityService $atcActivityService, Collection $users, bool $includeName, bool $includeEmail, bool $includeDivisions, bool $includeActiveAreas, bool $includeEndorsements, bool $includeRoles, bool $includeTraining)
     {
-        return $users->map(function ($user) use ($includeName, $includeEmail, $includeDivisions, $includeActiveAreas, $includeEndorsements, $includeRoles, $includeTraining) {
+        $areas = $includeActiveAreas ? Area::all() : collect();
+
+        return $users->map(function ($user) use ($atcActivityService, $areas, $includeName, $includeEmail, $includeDivisions, $includeActiveAreas, $includeEndorsements, $includeRoles, $includeTraining) {
 
             $returnData = [];
 
@@ -215,10 +212,10 @@ class UserController extends Controller
             ($includeDivisions) ? $returnData['subdivision'] = $user->subdivision : null;
             $returnData['atc_active'] = $user->isAtcActive();
             ($includeActiveAreas) ? $returnData['atc_active_areas'] =
-                $user->atc_active_areas = Area::all()->mapWithKeys(function ($area) use ($user) {
+                $user->atc_active_areas = $areas->mapWithKeys(function ($area) use ($user, $atcActivityService) {
                     $activity = $user->atcActivity->firstWhere('area_id', $area->id);
 
-                    return [strtolower($area->name) => $activity ? $activity->atc_active : false];
+                    return [strtolower($area->name) => $activity !== null && $activity->atc_active && $atcActivityService->countsIn($user, $area)];
                 }) : null;
             ($includeEndorsements) ? $returnData['endorsements'] = $user->endorsements : null;
             ($includeRoles) ? $returnData['roles'] = $user->roles : null;

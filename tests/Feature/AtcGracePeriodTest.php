@@ -33,7 +33,7 @@ class AtcGracePeriodTest extends TestCase
 
     private function createActivity(?CarbonInterface $graceUntil, float $hours = 0): AtcActivity
     {
-        $user = User::factory()->create(['rating' => VatsimRating::C1]);
+        $user = User::factory()->member()->create(['rating' => VatsimRating::C1]);
 
         return AtcActivity::create([
             'user_id' => $user->id,
