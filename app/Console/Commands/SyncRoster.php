@@ -7,6 +7,7 @@ use App\Facades\DivisionApi;
 use App\Helpers\TaskStatus;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\AtcActivityService;
 use App\Services\DivisionApi\DivisionApiError;
 use App\Tasks\Types\RatingUpgrade;
 use Illuminate\Console\Command;
@@ -42,7 +43,7 @@ class SyncRoster extends Command
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(AtcActivityService $atcActivityService): int
     {
 
         if (! Setting::get('divisionApiEnabled')) {
@@ -58,7 +59,7 @@ class SyncRoster extends Command
             $json = $rosterResponse->json();
             if (isset($json['data']) && isset($json['data']['roster_members'])) {
                 $rosteredMembers = collect($json['data']['roster_members'])->pluck('user_cid');
-                $activeMembers = User::getActiveAtcMembers()->pluck('id');
+                $activeMembers = $atcActivityService->activeControllers()->pluck('id');
                 $visitingMembers = User::whereHas('visitingEndorsements', fn (Builder $query): Builder => $query->current())->pluck('id');
                 $activeMembers = $activeMembers->merge($visitingMembers)->unique();
 
@@ -103,5 +104,6 @@ class SyncRoster extends Command
             $this->error('Failed to sync roster with Division API: ' . DivisionApiError::detail($rosterResponse));
         }
 
+        return Command::SUCCESS;
     }
 }

@@ -6,18 +6,20 @@ use anlutro\LaravelSettings\Facade as Setting;
 use App\Models\Area;
 use App\Models\Rating;
 use App\Models\User;
+use App\Services\AtcActivityService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\View\View;
 
 class RosterController extends Controller
 {
     /**
      * Display a listing of the resource.
      */
-    public function index($areaId)
+    public function index(string $areaId, AtcActivityService $atcActivityService): View
     {
 
         $area = Area::find($areaId);
-        $users = User::allActiveInArea($area);
+        $users = $atcActivityService->activeInArea($area);
         $qualificationPeriod = Setting::get('atcActivityQualificationPeriod', 12);
 
         $visitingUsers = User::whereHas('visitingEndorsements', function ($query) use ($areaId) {

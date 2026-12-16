@@ -7,6 +7,7 @@ use App\Models\Area;
 use App\Models\AtcActivity;
 use App\Models\Training;
 use App\Models\User;
+use App\Services\AtcActivityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
 use PHPUnit\Framework\Attributes\Test;
@@ -86,7 +87,7 @@ class UserUnitTest extends TestCase
     }
 
     #[Test]
-    public function all_active_in_area_returns_users_with_activity_data()
+    public function active_in_area_returns_users_with_activity_data(): void
     {
         $area = Area::factory()->create();
         $activity = AtcActivity::create([
@@ -98,7 +99,7 @@ class UserUnitTest extends TestCase
             'atc_active' => true,
         ]);
 
-        $users = User::allActiveInArea($area);
+        $users = app(AtcActivityService::class)->activeInArea($area);
 
         $this->assertTrue($users->contains($this->user));
 
