@@ -10,11 +10,15 @@ use App\Models\TrainingExamination;
 use App\Models\TrainingInterest;
 use App\Models\TrainingReport;
 use App\Models\User;
+use App\Notifications\InactiveOnlineStaffNotification;
+use App\Notifications\MentorExaminationNotification;
 use App\Notifications\TrainingCreatedNotification;
 use App\Notifications\TrainingExamNotification;
 use App\Notifications\TrainingInterestNotification;
 use App\Notifications\TrainingReportNotification;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -177,6 +181,74 @@ class NotificationEmailTest extends TestCase
 
                 return true;
             }
+        );
+    }
+
+    #[Test]
+    public function inactive_online_staff_notification_hides_staff_addresses_in_bcc(): void
+    {
+        $staff = $this->createStaffWithWorkEmails();
+
+        $mail = (new InactiveOnlineStaffNotification($staff, $this->user, 'ENGM_TWR', now()))->toMail($this->user);
+
+        $this->assertStaffOnlyInBcc($mail);
+    }
+
+    #[Test]
+    public function mentor_examination_notification_hides_mentor_addresses_in_bcc(): void
+    {
+        $mentors = $this->createStaffWithWorkEmails();
+        $training = Training::factory()->for($this->user)->for($this->area)->create();
+        $examination = TrainingExamination::factory()->for($training)->create();
+
+        $mail = (new MentorExaminationNotification($mentors, $this->user, $examination))->toMail($this->user);
+
+        $this->assertStaffOnlyInBcc($mail);
+    }
+
+    #[Test]
+    public function bcc_only_staff_notification_is_delivered_to_every_recipient(): void
+    {
+        config(['mail.default' => 'array']);
+        $staff = $this->createStaffWithWorkEmails();
+
+        (new InactiveOnlineStaffNotification($staff, $this->user, 'ENGM_TWR', now()))
+            ->toMail($this->user)
+            ->send(app('mailer'));
+
+        $sentMessages = app('mailer')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $sentMessages);
+
+        $email = $sentMessages->first()->getOriginalMessage();
+        $this->assertEmpty($email->getTo());
+        $this->assertEmpty($email->getCc());
+        $this->assertEqualsCanonicalizing(
+            ['first.staff@example.com', 'second.staff@example.com'],
+            collect($sentMessages->first()->getEnvelope()->getRecipients())->map->getAddress()->all()
+        );
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    private function createStaffWithWorkEmails(): Collection
+    {
+        return User::factory()->createMany([
+            ['email' => 'first.personal@example.com', 'setting_workmail_address' => 'first.staff@example.com'],
+            ['email' => 'second.personal@example.com', 'setting_workmail_address' => 'second.staff@example.com'],
+        ]);
+    }
+
+    /**
+     * Assert that staff addresses are only exposed as BCC, so recipients cannot see each other.
+     */
+    private function assertStaffOnlyInBcc(Mailable $mail): void
+    {
+        $this->assertEmpty($mail->to);
+        $this->assertEmpty($mail->cc);
+        $this->assertEqualsCanonicalizing(
+            ['first.staff@example.com', 'second.staff@example.com'],
+            collect($mail->bcc)->pluck('address')->all()
         );
     }
 }
