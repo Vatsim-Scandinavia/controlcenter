@@ -68,7 +68,7 @@ It holds **Complete partial training** whenever signing off a rating would still
 Control Center then:
 
 - Marks that rating complete under **Level**, with the date you signed it off.
-- Marks the student active for the training's area and starts a fresh [activity grace period][activity]. This follows the same rules as closing a training, so visitors and members outside your division are not affected.
+- Marks the student active for the training's area and starts a fresh [activity grace period][activity], unless a longer one is already running. This follows the same rules as closing a training, so controllers outside your division, Visitors included, get no grace period.
 - Adds an entry to the training timeline naming the rating and you as the author. Unlike a comment, the student sees this one on their own training, and it cannot be edited afterwards.
 
 The training stays *In Progress* for the remaining ratings, and the menu offers the next one the next time you open the page.
