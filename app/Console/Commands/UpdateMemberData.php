@@ -63,15 +63,17 @@ class UpdateMemberData extends Command
 
                 $refresh = $this->oauthHelper->refreshToken($user);
 
-                if (! $refresh) {
+                if ($refresh === null) {
+                    continue;
+                }
 
-                    $user->access_token = null;
-                    $user->refresh_token = null;
-                    $user->token_expires = null;
-                    $user->save();
+                if ($refresh === false) {
+                    // A login during this run may have stored a new token. Only clear the one that was rejected.
+                    User::whereKey($user->id)
+                        ->where('refresh_token', $user->refresh_token)
+                        ->update(['access_token' => null, 'refresh_token' => null, 'token_expires' => null]);
 
                     continue;
-
                 }
 
                 $user->access_token = $refresh->access_token;
