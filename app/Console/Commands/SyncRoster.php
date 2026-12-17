@@ -11,7 +11,6 @@ use App\Services\AtcActivityService;
 use App\Services\DivisionApi\DivisionApiError;
 use App\Tasks\Types\RatingUpgrade;
 use Illuminate\Console\Command;
-use Illuminate\Database\Eloquent\Builder;
 
 class SyncRoster extends Command
 {
@@ -59,9 +58,8 @@ class SyncRoster extends Command
             $json = $rosterResponse->json();
             if (isset($json['data']) && isset($json['data']['roster_members'])) {
                 $rosteredMembers = collect($json['data']['roster_members'])->pluck('user_cid');
-                $activeMembers = $atcActivityService->activeControllers()->pluck('id');
-                $visitingMembers = User::whereHas('visitingEndorsements', fn (Builder $query): Builder => $query->current())->pluck('id');
-                $activeMembers = $activeMembers->merge($visitingMembers)->unique();
+                // Controllers rated S1 or above who are active as ATC, Visitors included
+                $activeMembers = $atcActivityService->whereAtcActive(User::ratedS1OrAbove())->pluck('id');
 
                 // Add members who don't exist in roster
                 $this->info('Adding new members to roster...');
