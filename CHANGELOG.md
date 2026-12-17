@@ -3,6 +3,29 @@
 > [!IMPORTANT]
 > Before upgrading, read the [Upgrading guide](https://docs.vatsca.org/controlcenter/latest/upgrade/) for the manual steps and breaking changes that apply to your version.
 
+## [7.4.3](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.4.2...v7.4.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **notifications:** send staff alerts as BCC to keep addresses private ([#1778](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1778)) ([51fd29d](https://github.com/Vatsim-Scandinavia/controlcenter/commit/51fd29d2f1abb331bb411762ff33a79476cf6db2)), refs [#1777](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1777)
+* **oauth:** keep tokens on temp refresh failures and honor Retry-After ([#1776](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1776)) ([1615699](https://github.com/Vatsim-Scandinavia/controlcenter/commit/161569953adae248a0aa92ff563f7fb97050d0d7))
+
+
+### Miscellaneous Chores
+
+* **deps:** update dependency @vitejs/plugin-vue to v6.1.1 ([#1781](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1781)) ([f922c33](https://github.com/Vatsim-Scandinavia/controlcenter/commit/f922c3382752c84c8ed27f4a71d18dc5557acfe3))
+* **deps:** update dependency guzzlehttp/guzzle to v7.19.1 ([#1782](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1782)) ([338892a](https://github.com/Vatsim-Scandinavia/controlcenter/commit/338892a179246993cebe335e7c94a041ca0c82a6))
+* **deps:** update dependency larastan/larastan to v3.16.0 ([#1783](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1783)) ([5a306e6](https://github.com/Vatsim-Scandinavia/controlcenter/commit/5a306e6669e8aa03247f0c4a7efb92cf5dcff802))
+* **deps:** update dependency laravel/boost to v2.11.1 ([#1784](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1784)) ([de4a26f](https://github.com/Vatsim-Scandinavia/controlcenter/commit/de4a26f1c59e6bdd059795cdad5abf639ddcaa0a))
+* **deps:** update dependency laravel/framework to v13.48.0 ([#1785](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1785)) ([b65d880](https://github.com/Vatsim-Scandinavia/controlcenter/commit/b65d8808f239c4f8ce79f3939246b94a981bbc9a))
+* **deps:** update dependency laravel/pint to v1.33.0 ([#1787](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1787)) ([7043a48](https://github.com/Vatsim-Scandinavia/controlcenter/commit/7043a487b167f3a69b6cec2cb0814152010d43fd))
+* **deps:** update dependency laravel/sail to v1.72.0 ([#1788](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1788)) ([24c04c8](https://github.com/Vatsim-Scandinavia/controlcenter/commit/24c04c8b32992049493963fcb64dcf49c32d176d))
+* **deps:** update dependency league/commonmark to v2.10.14 ([#1786](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1786)) ([b653a5a](https://github.com/Vatsim-Scandinavia/controlcenter/commit/b653a5a887b7f5e0f71b9ff90997c05f671eaf9b))
+* **deps:** update dependency spatie/laravel-activitylog to v5.1.8 ([#1774](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1774)) ([6b8cc53](https://github.com/Vatsim-Scandinavia/controlcenter/commit/6b8cc53f77777fd123a5d21a51e8b894241874a2))
+* **deps:** update dependency vite to v8.4.4 ([#1775](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1775)) ([bf155c0](https://github.com/Vatsim-Scandinavia/controlcenter/commit/bf155c001db8280c92f4c5070bac403fd426e9ef))
+* **deps:** update dependency vue to v3.5.47 ([#1780](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1780)) ([1e70331](https://github.com/Vatsim-Scandinavia/controlcenter/commit/1e70331064fdf366020503aff089297c97bf61ab))
+
 ## [7.4.2](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.4.1...v7.4.2) (2026-12-16)
 
 
