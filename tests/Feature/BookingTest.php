@@ -19,13 +19,14 @@ use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\CreatesVisitors;
 use Tests\TestCase;
 
 const TEST_USER_TRAINING_AREA = 1;
 
 class BookingTest extends TestCase
 {
-    use RefreshDatabase, WithFaker;
+    use CreatesVisitors, RefreshDatabase, WithFaker;
 
     private function assertCreateBookingAvailable(User $controller, Position $position): void
     {
@@ -357,7 +358,7 @@ class BookingTest extends TestCase
 
         $user = User::factory()->create(['rating' => VatsimRating::S1->value]);
 
-        $service = new BookingService();
+        $service = $this->app->make(BookingService::class);
         $result = $service->shouldForceTrainingTag($booking, $position, $user);
 
         $this->assertTrue($result);
@@ -374,7 +375,7 @@ class BookingTest extends TestCase
             'rating' => VatsimRating::S1->value,
         ]);
 
-        $user = User::factory()->create(['rating' => VatsimRating::S1->value]);
+        $user = User::factory()->member()->create(['rating' => VatsimRating::S1->value]);
         $user->atcActivity()->create([
             'user_id' => $user->id,
             'area_id' => $area->id,
@@ -382,11 +383,87 @@ class BookingTest extends TestCase
             'hours' => 20,
         ]);
 
-        $service = new BookingService();
+        $service = $this->app->make(BookingService::class);
         $positions = $service->getBookablePositions($user);
 
         $this->assertNotEmpty($positions);
         $this->assertTrue($positions->contains('id', $position->id));
+    }
+
+    #[Test]
+    public function get_bookable_positions_only_offers_areas_where_activity_counts(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $endorsedArea = Area::factory()->create();
+        $otherArea = Area::factory()->create();
+        $endorsedPosition = Position::factory()->create(['area_id' => $endorsedArea->id, 'rating' => VatsimRating::S1->value]);
+        $otherPosition = Position::factory()->create(['area_id' => $otherArea->id, 'rating' => VatsimRating::S1->value]);
+        $visitor = $this->createVisitor($endorsedArea);
+
+        foreach ([$endorsedArea, $otherArea] as $area) {
+            $visitor->atcActivity()->create(['area_id' => $area->id, 'atc_active' => true, 'hours' => 20]);
+        }
+
+        $positions = $this->app->make(BookingService::class)->getBookablePositions($visitor);
+
+        $this->assertTrue($positions->contains('id', $endorsedPosition->id));
+        $this->assertFalse($positions->contains('id', $otherPosition->id));
+    }
+
+    #[Test]
+    public function store_refuses_positions_in_areas_where_activity_does_not_count(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        [$visitor, $endorsedPosition, $otherPosition] = $this->visitorWithActivityInTwoAreas();
+
+        $this->actingAs($visitor)->post(route('booking.store'), $this->bookingRequest($otherPosition))->assertForbidden();
+        $this->createBooking($visitor, $endorsedPosition);
+    }
+
+    #[Test]
+    public function store_skips_the_area_check_when_activity_is_based_on_total_hours(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', true);
+        [$visitor, , $otherPosition] = $this->visitorWithActivityInTwoAreas();
+
+        $this->createBooking($visitor, $otherPosition);
+    }
+
+    /**
+     * A Visitor endorsed in one area, with activity in that area and one other.
+     *
+     * @return array{0: User, 1: Position, 2: Position} The Visitor, a position in the endorsed area and one in the other area
+     */
+    private function visitorWithActivityInTwoAreas(): array
+    {
+        $endorsedArea = Area::factory()->create();
+        $otherArea = Area::factory()->create();
+        $visitor = $this->createVisitor($endorsedArea);
+
+        foreach ([$endorsedArea, $otherArea] as $area) {
+            $visitor->atcActivity()->create(['area_id' => $area->id, 'atc_active' => true, 'hours' => 100]);
+        }
+
+        return [
+            $visitor,
+            Position::factory()->create(['area_id' => $endorsedArea->id, 'rating' => VatsimRating::S1->value]),
+            Position::factory()->create(['area_id' => $otherArea->id, 'rating' => VatsimRating::S1->value]),
+        ];
+    }
+
+    /**
+     * @return array{date: string, start_at: string, end_at: string, position: string}
+     */
+    private function bookingRequest(Position $position): array
+    {
+        $startDate = new Carbon(fake()->dateTimeBetween('tomorrow', '+2 months'));
+
+        return [
+            'date' => $startDate->format('d/m/Y'),
+            'start_at' => $startDate->format('H:i'),
+            'end_at' => $startDate->copy()->addHours(2)->format('H:i'),
+            'position' => $position->callsign,
+        ];
     }
 
     #[Test]

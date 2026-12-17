@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class BookingService
 {
+    public function __construct(private AtcActivityService $atcActivityService) {}
+
     /**
      * Get all active bookings of the given model, sorted by start time.
      *
@@ -52,7 +54,7 @@ class BookingService
             if (Setting::get('atcActivityBasedOnTotalHours')) {
                 $positions = Position::where('rating', '<=', $user->rating->value)->get();
             } else {
-                $activeAreas = $user->atcActivity->pluck('area_id');
+                $activeAreas = $this->atcActivityService->countedActivity($user)->pluck('area_id');
                 $positionsInAreas = Position::whereIn('area_id', $activeAreas)->where('rating', '<=', $user->rating->value)->get();
                 $positions = $positions->merge($positionsInAreas);
             }
