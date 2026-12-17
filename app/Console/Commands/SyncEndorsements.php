@@ -4,13 +4,13 @@ namespace App\Console\Commands;
 
 use anlutro\LaravelSettings\Facade as Setting;
 use App\Facades\DivisionApi;
+use App\Helpers\VatsimRating;
 use App\Models\Endorsement;
 use App\Models\Rating;
 use App\Models\User;
 use App\Services\AtcActivityService;
 use App\Services\DivisionApi\DivisionApiError;
 use Illuminate\Console\Command;
-use Illuminate\Database\Eloquent\Builder;
 
 class SyncEndorsements extends Command
 {
@@ -75,15 +75,8 @@ class SyncEndorsements extends Command
                 $apiEndorsements = collect($rosterResponse->json()['data']);
                 $apiEndorsements = $apiEndorsements->where('position', strtoupper($rating->name));
 
-                // Relevant users we want to display endorsements of
-                $relevantActiveUsers = $atcActivityService->activeControllers()->filter(function ($user) use ($rating) {
-                    // Only keep users who are active in Rating's area
-                    return $user->isAtcActive($rating->areas->first());
-                });
-
-                $relevantVisitingUsers = User::whereHas('visitingEndorsements', fn (Builder $query): Builder => $query->current())->get();
-
-                $relevantUsers = $relevantActiveUsers->merge($relevantVisitingUsers);
+                // Relevant users we want to display endorsements of: rated S1 or above and active in the rating's area, Visitors included
+                $relevantUsers = $atcActivityService->whereAtcActive(User::where('rating', '>=', VatsimRating::S1->value), $rating->areas->first())->get();
 
                 // Endorsements stored in CC
                 $storedEndorsements = Endorsement::where('type', 'FACILITY')

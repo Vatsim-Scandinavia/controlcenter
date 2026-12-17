@@ -6,6 +6,7 @@ use anlutro\LaravelSettings\Facade as Setting;
 use App\Facades\DivisionApi;
 use App\Helpers\TaskStatus;
 use App\Helpers\VatsimRating;
+use App\Models\Area;
 use App\Models\AtcActivity;
 use App\Models\Task;
 use App\Models\Training;
@@ -16,10 +17,12 @@ use GuzzleHttp\Psr7\Response as GuzzleResponse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Response as ClientResponse;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\CreatesVisitors;
 use Tests\TestCase;
 
 class SyncRosterTest extends TestCase
 {
+    use CreatesVisitors;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -120,6 +123,22 @@ class SyncRosterTest extends TestCase
         $this->fakeRosterContaining([$stale->id, $pending->id]);
 
         DivisionApi::shouldReceive('removeRosterUser')->twice()->andReturn($this->successfulResponse());
+
+        $this->artisan('sync:roster');
+    }
+
+    #[Test]
+    public function an_active_visitor_is_added_and_an_inactive_one_is_removed(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $area = Area::factory()->create();
+        $activeVisitor = $this->createVisitor($area);
+        AtcActivity::create(['user_id' => $activeVisitor->id, 'area_id' => $area->id, 'hours' => 40, 'atc_active' => true]);
+        $inactiveVisitor = $this->createVisitor($area);
+        $this->fakeRosterContaining([$inactiveVisitor->id]);
+
+        DivisionApi::shouldReceive('assignRosterUser')->once()->with($activeVisitor->id)->andReturn($this->successfulResponse());
+        DivisionApi::shouldReceive('removeRosterUser')->once()->with($inactiveVisitor->id)->andReturn($this->successfulResponse());
 
         $this->artisan('sync:roster');
     }

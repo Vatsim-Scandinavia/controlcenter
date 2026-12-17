@@ -21,14 +21,14 @@ The integration performs automatic synchronization to ensure the VATEUD roster m
 
 ### Roster Sync
 
-This job ensures the list of controllers on the VATEUD roster matches your **Active** members.
+This job ensures the list of controllers on the VATEUD roster matches your **Active** controllers, rated S1 or above.
 
 - **Adds**:
-    - **Active Home Members**: Users with `atc_active = true`.
-    - **Visiting Members**: Users with a valid, non-expired `VISITING` endorsement.
+    - **Active Members**: Members who are [active](../activity.md).
+    - **Active Visitors**: Visitors who are [active](../activity.md) in an area their Visiting endorsement covers.
 - **Removes**:
-    - **Inactive Members**: Home members who have failed to meet activity requirements (`atc_active = false`).
-    - **Expired Visitors**: Visiting members whose endorsement has expired or been revoked.
+    - **Inactive Members and Visitors**: Controllers who have failed to meet activity requirements.
+    - **Expired Visitors**: Visitors whose endorsement has expired or been revoked.
     - **Transfers**: Members who have left the subdivision.
 - **Keeps regardless**:
     - **Pending rating upgrades**: Members whose [rating upgrade task](../concepts/tasks.md) was completed within the last 30 days.
@@ -42,7 +42,7 @@ This job ensures the list of controllers on the VATEUD roster matches your **Act
 
 This job manages *Tier 1* (T1) and *Tier 2* (T2) facility endorsements.
 
-- **Syncs**: Only checks endorsements for users who are currently **Active** or valid **Visitors**.
+- **Syncs**: Only checks endorsements for users who are currently **Active** in the rating's area, Members and Visitors alike.
 - **Removes**: Endorsements are removed from the VATEUD API if:
     - The user becomes **Inactive** (even if they still hold the endorsement locally).
     - The endorsement is **revoked** or **expired** in Control Center.
