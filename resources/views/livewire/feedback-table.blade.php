@@ -105,7 +105,7 @@
                                                 'positionLabel' => $f->referencePosition?->callsign ?? 'N/A',
                                                 'areaLabel' => $f->area?->name ?? 'N/A',
                                                 'updateUrl' => route('feedback.update', $f->id),
-                                            ])">
+                                            ]); $wire.editingFeedbackId = {{ $f->id }}">
                                             Edit
                                         </button>
                                     </td>

@@ -139,7 +139,10 @@ class Feedback extends Model implements DescribesActivityChanges
         return $this->belongsTo(User::class, 'submitter_user_id');
     }
 
-    public function referenceUser()
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function referenceUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reference_user_id');
     }

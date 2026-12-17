@@ -231,6 +231,16 @@ class AtcActivityService
     }
 
     /**
+     * Users allowed to control online, as offered to pick from in lists.
+     *
+     * @return Collection<int, User>
+     */
+    public function controllersAllowedToControlOnline(): Collection
+    {
+        return $this->whereAllowedToControlOnline(User::query())->get();
+    }
+
+    /**
      * Whether counted rows meet the total-hours rule: enough hours across
      * them, or a grace period in one of them.
      *

@@ -6,6 +6,7 @@ use App\Models\Area;
 use App\Models\Feedback;
 use App\Models\ManagementReport;
 use App\Models\Position;
+use App\Models\User;
 use App\Services\AtcActivityService;
 use App\Services\Sql\Sql;
 use Illuminate\Contracts\View\View;
@@ -50,6 +51,12 @@ class FeedbackTable extends Component
      * plain table render.
      */
     public bool $showReferenceOptions = false;
+
+    /**
+     * The feedback the edit modal is open for, so its controller stays
+     * selectable after they stop being allowed to control online.
+     */
+    public ?int $editingFeedbackId = null;
 
     protected AtcActivityService $atcActivityService;
 
@@ -143,10 +150,30 @@ class FeedbackTable extends Component
         return view('livewire.feedback-table', [
             'feedbacks' => $feedbacks,
             'areas' => $this->filterAreas($areas),
-            'editControllers' => $this->showReferenceOptions ? $this->atcActivityService->activeControllers() : collect(),
+            'editControllers' => $this->showReferenceOptions ? $this->editControllers() : collect(),
             'editPositions' => $this->showReferenceOptions ? Position::all() : collect(),
             'editAreas' => $areas,
         ]);
+    }
+
+    /**
+     * Controllers allowed to control online, plus the controller the edited
+     * feedback already names.
+     *
+     * @return Collection<int, User>
+     */
+    protected function editControllers(): Collection
+    {
+        $controllers = $this->atcActivityService->controllersAllowedToControlOnline();
+        $current = $this->editingFeedbackId === null
+            ? null
+            : Feedback::visibleTo(auth()->user())->with('referenceUser')->find($this->editingFeedbackId)?->referenceUser;
+
+        if ($current !== null && ! $controllers->contains('id', $current->id)) {
+            $controllers->push($current);
+        }
+
+        return $controllers;
     }
 
     /**
