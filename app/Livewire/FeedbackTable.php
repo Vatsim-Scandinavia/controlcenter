@@ -143,7 +143,7 @@ class FeedbackTable extends Component
         return view('livewire.feedback-table', [
             'feedbacks' => $feedbacks,
             'areas' => $this->filterAreas($areas),
-            'editControllers' => $this->showReferenceOptions ? $this->atcActivityService->activeControllers() : collect(),
+            'editControllers' => $this->showReferenceOptions ? $this->atcActivityService->controllersAllowedToControlOnline() : collect(),
             'editPositions' => $this->showReferenceOptions ? Position::all() : collect(),
             'editAreas' => $areas,
         ]);
