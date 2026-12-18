@@ -2,10 +2,12 @@
 
 namespace App\Policies;
 
+use anlutro\LaravelSettings\Facade as Setting;
 use App\Helpers\TrainingStatus;
 use App\Helpers\VatsimRating;
 use App\Models\Booking;
 use App\Models\User;
+use App\Services\AtcActivityService;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
 
@@ -102,23 +104,38 @@ class BookingPolicy
     }
 
     /**
-     * Determine whether the user can book this position.
+     * Determine whether the user can book this position: up to their rating, in
+     * an area where their activity counts (unless activity is based on total
+     * hours), or in the area of their training.
      *
      * @return mixed
      */
     public function position(User $user, Booking $booking)
     {
-        // TODO: Make it easier to read the order of checks
-        if (($booking->position->rating->isGreaterThan($user->rating) || $user->rating->isLessThan(VatsimRating::S1)) && ! $user->hasPermission('bookings.manage')) {
-            if (
-                $user->getActiveTraining(TrainingStatus::PRE_TRAINING) &&
-                $user->getActiveTraining()->getHighestVatsimRating()?->vatsim_rating?->isGreaterThanOrEqual($booking->position->rating) &&
-                $user->getActiveTraining()->area->id === $booking->position->area->id
-            ) {
-                return true;
-            }
+        $position = $booking->position;
 
+        if ($user->hasPermission('bookings.manage')) {
+            return true;
+        }
+
+        if (
+            $user->getActiveTraining(TrainingStatus::PRE_TRAINING) &&
+            $user->getActiveTraining()->getHighestVatsimRating()?->vatsim_rating?->isGreaterThanOrEqual($position->rating) &&
+            $user->getActiveTraining()->area->id === $position->area?->id
+        ) {
+            return true;
+        }
+
+        if ($position->rating->isGreaterThan($user->rating) || $user->rating->isLessThan(VatsimRating::S1)) {
             return $this->deny('You are not authorized to book this position!');
+        }
+
+        if (
+            $position->area_id !== null &&
+            ! Setting::get('atcActivityBasedOnTotalHours') &&
+            ! app(AtcActivityService::class)->countedActivity($user)->contains('area_id', $position->area_id)
+        ) {
+            return $this->deny('You are not active in the area that this position belongs to.');
         }
 
         return true;

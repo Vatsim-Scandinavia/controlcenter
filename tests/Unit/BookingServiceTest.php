@@ -27,7 +27,7 @@ class BookingServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new BookingService();
+        $this->service = $this->app->make(BookingService::class);
     }
 
     private function makeBooking(Position $position, Carbon $startAt, Carbon $endAt): Booking
@@ -326,7 +326,7 @@ class BookingServiceTest extends TestCase
         $center = Position::factory()->create(['area_id' => $area->id, 'rating' => VatsimRating::C1->value]);
         $otherAreaTower = Position::factory()->create(['rating' => VatsimRating::S2->value]);
 
-        $user = User::factory()->create(['rating' => VatsimRating::S2->value]);
+        $user = User::factory()->member()->create(['rating' => VatsimRating::S2->value]);
         $user->atcActivity()->create(['user_id' => $user->id, 'area_id' => $area->id, 'hours' => 100, 'atc_active' => true]);
 
         $positions = $this->service->getBookablePositions($user);
