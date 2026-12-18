@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\API;
 
-use anlutro\LaravelSettings\Facade as Setting;
 use App\Helpers\TrainingStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\TrainingController;
@@ -97,12 +96,7 @@ class UserController extends Controller
         //
 
         if ($paramIncludeAllUsers) {
-            if (config('app.mode') == 'subdivision') {
-                $subdivisions = array_map('trim', explode(',', Setting::get('trainingSubDivisions')));
-                $returnUsers = User::whereIn('subdivision', $subdivisions);
-            } else {
-                $returnUsers = User::where('division', config('app.owner_code'));
-            }
+            $returnUsers = User::inDivision();
 
             if ($paramOnlyActive) {
                 $returnUsers = $returnUsers->whereHas('atcActivity', function ($query) {

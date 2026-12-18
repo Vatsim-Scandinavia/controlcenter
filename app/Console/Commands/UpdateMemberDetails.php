@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use anlutro\LaravelSettings\Facade as Setting;
 use App\Helpers\LogName;
 use App\Helpers\TrainingStatus;
 use App\Models\AtcActivity;
@@ -11,6 +10,7 @@ use App\Models\User;
 use App\Notifications\TrainingClosedNotification;
 use App\Services\ActivityLogService;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 
 class UpdateMemberDetails extends Command
 {
@@ -47,20 +47,12 @@ class UpdateMemberDetails extends Command
     {
         $mentors = User::allWithRole('mentor');
 
-        if (config('app.mode') == 'subdivision') {
-            $divisions = array_map('trim', explode(',', Setting::get('trainingSubDivisions')));
-        } else {
-            $divisions = [config('app.owner_code')];
-        }
-
         $this->info('Detaching mentors who no longer are in subdivision...');
         $count = 0;
 
         // Start the loop
         foreach ($mentors as $mentor) {
-            if (config('app.mode') == 'subdivision' && in_array($mentor->subdivision, $divisions) || $mentor->isVisiting()) {
-                continue;
-            } elseif (config('app.mode') == 'division' && $mentor->division == config('app.owner_code')) {
+            if ($mentor->isInDivision() || $mentor->isVisiting()) {
                 continue;
             }
 
@@ -83,9 +75,7 @@ class UpdateMemberDetails extends Command
         $count = 0;
 
         foreach ($trainings as $training) {
-            if (config('app.mode') == 'subdivision' && in_array($training->user->subdivision, $divisions)) {
-                continue;
-            } elseif (config('app.mode') == 'division' && $training->user->division == config('app.owner_code')) {
+            if ($training->user->isInDivision()) {
                 continue;
             }
 
@@ -116,7 +106,7 @@ class UpdateMemberDetails extends Command
         $this->info('Making users who left division inactive...');
         $count = 0;
 
-        $membersNotInDivision = User::whereNotIn(config('app.mode'), $divisions)->get();
+        $membersNotInDivision = User::whereNot(fn (Builder $query): Builder => $query->inDivision())->get();
         $activeMembersNotInDivision = User::getActiveAtcMembers($membersNotInDivision->pluck('id')->toArray());
 
         $activeMembersNotInDivision->each(function ($member) use (&$count) {
