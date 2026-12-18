@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\DivisionApi\DivisionApiError;
 use App\Tasks\Types\RatingUpgrade;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 
 class SyncRoster extends Command
 {
@@ -58,9 +59,7 @@ class SyncRoster extends Command
             if (isset($json['data']) && isset($json['data']['roster_members'])) {
                 $rosteredMembers = collect($json['data']['roster_members'])->pluck('user_cid');
                 $activeMembers = User::getActiveAtcMembers()->pluck('id');
-                $visitingMembers = User::whereHas('endorsements', function ($query) {
-                    $query->where('type', 'VISITING')->where('revoked', false)->where('expired', false);
-                })->get()->pluck('id');
+                $visitingMembers = User::whereHas('visitingEndorsements', fn (Builder $query): Builder => $query->current())->pluck('id');
                 $activeMembers = $activeMembers->merge($visitingMembers)->unique();
 
                 // Add members who don't exist in roster

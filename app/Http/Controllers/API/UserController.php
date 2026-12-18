@@ -9,6 +9,7 @@ use App\Http\Controllers\TrainingController;
 use App\Models\Area;
 use App\Models\Endorsement;
 use App\Models\User;
+use App\Models\VisitingEndorsement;
 use Dedoc\Scramble\Attributes\Api;
 use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Database\Eloquent\Builder;
@@ -158,7 +159,7 @@ class UserController extends Controller
         // Endorsements
         if ($paramIncludeEndorsements) {
             foreach ($returnUsers as $user) {
-                $user->endorsements = $this->mapEndorsements($user->endorsements->whereIn('type', ['EXAMINER', 'FACILITY', 'SOLO', 'VISITING'])->where('expired', false)->where('revoked', false));
+                $user->endorsements = $this->mapEndorsements($user->endorsements->whereIn('type', ['EXAMINER', 'FACILITY', 'SOLO', VisitingEndorsement::TYPE])->where('expired', false)->where('revoked', false));
             }
         }
 
@@ -252,7 +253,7 @@ class UserController extends Controller
         foreach ($endorsements as $endorsement) {
 
             switch ($endorsement->type) {
-                case 'VISITING':
+                case VisitingEndorsement::TYPE:
                     array_push($returnData['visiting'], $this->mapEndorsementDetails($endorsement, $endorsement->type));
                     break;
                 case 'EXAMINER':
@@ -292,7 +293,7 @@ class UserController extends Controller
         ];
 
         switch ($type) {
-            case 'VISITING':
+            case VisitingEndorsement::TYPE:
                 $returnData['rating'] = $endorsement->ratings->first()->name;
                 $returnData['areas'] = $endorsement->areas->pluck('name');
                 break;

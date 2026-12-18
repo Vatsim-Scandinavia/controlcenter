@@ -10,6 +10,7 @@ use App\Models\Endorsement;
 use App\Models\Position;
 use App\Models\Rating;
 use App\Models\User;
+use App\Models\VisitingEndorsement;
 use App\Notifications\EndorsementCreatedNotification;
 use App\Notifications\EndorsementModifiedNotification;
 use App\Notifications\EndorsementRevokedNotification;
@@ -73,7 +74,7 @@ class EndorsementController extends Controller
      */
     public function indexVisitors()
     {
-        $endorsements = Endorsement::where('type', 'VISITING')->where('revoked', false)->with('user', 'ratings', 'areas.ratings')->get();
+        $endorsements = VisitingEndorsement::unrevoked()->with('user', 'ratings', 'areas.ratings')->get();
         $areas = Area::all();
 
         return view('endorsements.visiting', compact('endorsements', 'areas'));
@@ -262,7 +263,7 @@ class EndorsementController extends Controller
             ' ― Areas: ' . implode(',', $data['areas']));
 
             return redirect()->intended(route('user.show', $user->id))->withSuccess($user->name . "'s examiner endorsement successfully created");
-        } elseif ($endorsementType == 'VISITING') {
+        } elseif ($endorsementType == VisitingEndorsement::TYPE) {
             // Visiting endorsement
 
             $data = request()->validate([
@@ -273,7 +274,7 @@ class EndorsementController extends Controller
             $user = User::find($data['user']);
 
             // Check if already holding visiting endorsement
-            if ($user->hasActiveEndorsement($endorsementType)) {
+            if ($user->visitingEndorsements()->current()->exists()) {
                 return back()->withInput()->withErrors($user->name . ' has already an ' . $endorsementType . ' endorsement. Revoke it first, to create a new one.');
             }
 
@@ -389,7 +390,7 @@ class EndorsementController extends Controller
      */
     private function createEndorsementModel($endorsementType, User $user, $valid_to = null)
     {
-        $endorsement = new Endorsement();
+        $endorsement = $endorsementType == VisitingEndorsement::TYPE ? new VisitingEndorsement : new Endorsement;
         $endorsement->user_id = $user->id;
         $endorsement->type = $endorsementType;
         $endorsement->valid_from = now()->format('Y-m-d H:i:s');

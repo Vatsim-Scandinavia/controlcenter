@@ -20,8 +20,8 @@ class RosterController extends Controller
         $users = User::allActiveInArea($area);
         $qualificationPeriod = Setting::get('atcActivityQualificationPeriod', 12);
 
-        $visitingUsers = User::whereHas('endorsements', function ($query) use ($areaId) {
-            $query->where('type', 'VISITING')->where('revoked', false)->whereHas('areas', function ($query) use ($areaId) {
+        $visitingUsers = User::whereHas('visitingEndorsements', function ($query) use ($areaId) {
+            $query->unrevoked()->whereHas('areas', function ($query) use ($areaId) {
                 $query->where('area_id', $areaId);
             });
         })->get();

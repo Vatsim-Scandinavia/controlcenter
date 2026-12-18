@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Endorsement;
 use App\Models\User;
+use App\Models\VisitingEndorsement;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 class EndorsementPolicy
@@ -27,7 +28,7 @@ class EndorsementPolicy
      */
     public function create(User $user, $type = null)
     {
-        if ($type == 'VISITING') {
+        if ($type == VisitingEndorsement::TYPE) {
             return $user->hasPermission('endorsements.visiting.manage');
         }
 
@@ -51,7 +52,7 @@ class EndorsementPolicy
         }
 
         // Check if user got correct permissions
-        if ($endorsement->type == 'VISITING') {
+        if ($endorsement->type == VisitingEndorsement::TYPE) {
             return $user->hasPermission('endorsements.visiting.delete');
         }
 
