@@ -2,8 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\ControllerIsAllowedToControlOnline;
+use App\Services\AtcActivityService;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateFeedbackRequest extends FormRequest
 {
@@ -20,11 +23,17 @@ class UpdateFeedbackRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      */
-    public function rules(): array
+    public function rules(AtcActivityService $atcActivityService): array
     {
         return [
             'position' => 'nullable|exists:positions,callsign',
-            'controller' => 'nullable|numeric|exists:users,id',
+            'controller' => [
+                'bail',
+                'nullable',
+                'numeric',
+                'exists:users,id',
+                Rule::when($this->namesAnotherController(), [new ControllerIsAllowedToControlOnline($atcActivityService)]),
+            ],
             'area' => [
                 'nullable',
                 'exists:areas,id',
@@ -35,6 +44,22 @@ class UpdateFeedbackRequest extends FormRequest
                 },
             ],
         ];
+    }
+
+    /**
+     * Whether the request names a different controller than the feedback
+     * already does. Feedback may keep naming a controller who has since
+     * stopped being allowed to control online.
+     */
+    private function namesAnotherController(): bool
+    {
+        $controller = $this->input('controller');
+
+        if (! is_int($controller) && ! is_string($controller)) {
+            return true;
+        }
+
+        return (string) $controller !== (string) $this->route('feedback')->reference_user_id;
     }
 
     /**
