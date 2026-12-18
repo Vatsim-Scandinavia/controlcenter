@@ -960,8 +960,6 @@ class TrainingsTest extends TestCase
 
         $this->assertNotNull($stampedAt = $this->partCompletedAt($training, $vatsim));
 
-        // Editing the request detaches and re-saves every rating, which must not silently
-        // reset the parts that survive the edit.
         $this->patch(route('training.update.request', $training), [
             'type' => 1,
             'ratings' => [$facility->id, $vatsim->id],
@@ -1084,7 +1082,7 @@ class TrainingsTest extends TestCase
     }
 
     #[Test]
-    public function completing_a_part_is_rejected_for_anything_but_an_outstanding_vatsim_part(): void
+    public function completing_a_part_requires_an_eligible_outstanding_rating_on_an_open_multi_rating_training(): void
     {
         Notification::fake();
         Setting::set('atcActivityBasedOnTotalHours', false);
@@ -1097,7 +1095,6 @@ class TrainingsTest extends TestCase
         $this->actingAs($this->moderatorFor($training));
         $service = app(TrainingService::class);
 
-        // Facility ratings are granted by full completion only.
         $this->assertNotNull($service->completeRatingPart($training, $facility));
         $this->assertNull($this->partCompletedAt($training, $facility));
 
@@ -1229,7 +1226,7 @@ class TrainingsTest extends TestCase
     }
 
     #[Test]
-    public function completing_a_facility_part_over_http_flashes_an_error_instead_of_stamping_it(): void
+    public function completing_a_non_tier_facility_part_over_http_flashes_an_error_instead_of_stamping_it(): void
     {
         $training = $this->openTrainingInDivision();
         $facility = $this->attachFacilityRating($training);
@@ -1408,12 +1405,230 @@ class TrainingsTest extends TestCase
     /**
      * Attach a facility rating with a known name, for view assertions.
      */
-    private function attachNamedFacilityRating(Training $training, string $name): Rating
+    private function attachNamedFacilityRating(Training $training, string $name, ?string $tier = null, ?VatsimRating $minimum = null): Rating
     {
-        $rating = Rating::factory()->create(['vatsim_rating' => null, 'name' => $name]);
+        $rating = Rating::factory()->create(['vatsim_rating' => null, 'name' => $name, 'endorsement_type' => $tier]);
         $training->ratings()->attach($rating->id);
+        if ($minimum !== null) {
+            $rating->areas()->attach($training->area_id, ['required_vatsim_rating' => $minimum->value]);
+        }
 
         return $rating;
+    }
+
+    #[Test]
+    public function a_visitor_can_receive_a_tier_after_s2_without_finishing_s3_or_granting_the_tier_twice(): void
+    {
+        Notification::fake();
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $training = $this->openTrainingInDivision();
+        $training->user->update(['division' => 'XXX', 'subdivision' => 'XXX', 'rating' => VatsimRating::S2]);
+        $moderator = $this->moderatorFor($training);
+        $training->mentors()->attach($moderator, ['expire_at' => now()->addMonth()]);
+        $s2 = $this->attachVatsimRating($training, VatsimRating::S2, 'S2');
+        $s3 = $this->attachVatsimRating($training, VatsimRating::S3, 'S3');
+        $tier = $this->attachNamedFacilityRating($training, 'EKCH TWR', 'T1', VatsimRating::S2);
+        $signOff = route('training.action.completepart', [$training, $tier]);
+        DivisionApi::shouldReceive('getTierEndorsements')->once()->with(1)->andReturn(null);
+        DivisionApi::shouldReceive('assignTierEndorsement')->once()->andReturn(false);
+
+        $this->actingAs($moderator)->post(route('training.action.completepart', [$training, $s2]))->assertSessionHas('success');
+        $this->get($training->path())->assertOk()
+            ->assertSee('Which part do you want to complete?')
+            ->assertSee('Complete S3')->assertSee('Complete EKCH TWR')
+            ->assertSee($signOff, false)->assertSee('The training stays open for S3.')
+            ->assertDontSee('No rating upgrade request found for EKCH TWR');
+
+        $this->post($signOff)->assertSessionHas('success');
+        $this->post($signOff)->assertSessionHasErrors();
+        $this->assertSame(TrainingStatus::ACTIVE_TRAINING, $training->fresh()->status);
+        $this->assertTrue($training->mentors()->get()->contains($moderator));
+        $this->assertNull($this->partCompletedAt($training, $s3));
+        $this->assertNotNull($this->partCompletedAt($training, $tier));
+        $this->assertTrue($training->user->endorsements()->sole()->ratings->contains($tier));
+        $this->assertDatabaseMissing('atc_activities', ['user_id' => $training->user_id]);
+        Notification::assertNotSentTo($training->user, TrainingClosedNotification::class);
+
+        $this->patch(route('training.update.request', $training), [
+            'type' => 1, 'ratings' => [$s2->id, $s3->id],
+        ])->assertSessionHasErrors();
+        $this->assertNotNull($this->partCompletedAt($training, $tier));
+
+        $this->patch(route('training.update.request', $training), [
+            'type' => 1, 'ratings' => [$s2->id, $s3->id, $tier->id],
+        ])->assertSessionHasNoErrors();
+        $this->get($training->path())->assertOk()->assertDontSee('Complete partial training')
+            ->assertSee('Complete the final S3 rating')->assertDontSee('This grants the EKCH TWR endorsement.');
+        $this->post(route('training.action.complete', $training))->assertSessionHas('success');
+        $this->assertSame(TrainingStatus::COMPLETED, $training->fresh()->status);
+        $this->assertFalse((bool) $training->user->endorsements()->sole()->revoked);
+        Notification::assertSentToTimes($training->user, TrainingClosedNotification::class, 1);
+    }
+
+    #[Test]
+    public function the_modal_and_post_both_enforce_vatsim_order_and_area_tier_requirements(): void
+    {
+        $training = $this->openTrainingInDivision();
+        $training->user->update(['rating' => VatsimRating::S2]);
+        $c1 = $this->attachVatsimRating($training, VatsimRating::C1, 'C1');
+        $this->attachVatsimRating($training, VatsimRating::S3, 'S3');
+        $tier = $this->attachNamedFacilityRating($training, 'ENGM APP', 'T1', VatsimRating::S3);
+        $otherArea = Area::factory()->create();
+        $tier->areas()->attach($otherArea->id, ['required_vatsim_rating' => VatsimRating::S2->value]);
+        $otherTier = $this->attachNamedFacilityRating($training, 'EKCH TWR', 'T2');
+        $otherTier->areas()->attach($otherArea->id, ['required_vatsim_rating' => VatsimRating::S2->value]);
+        $noMinimum = $this->attachNamedFacilityRating($training, 'ESSA TWR', 'T1');
+        $noMinimum->areas()->attach($training->area_id, ['required_vatsim_rating' => null]);
+        DivisionApi::shouldReceive('assignTierEndorsement')->never();
+
+        $this->actingAs($this->moderatorFor($training))->get($training->path())->assertOk()
+            ->assertSee('Complete S3')->assertDontSee('Complete C1')->assertDontSee('Complete ENGM APP')
+            ->assertDontSee('Complete EKCH TWR')->assertDontSee('Complete ESSA TWR');
+        foreach ([$c1, $tier, $otherTier, $noMinimum] as $blocked) {
+            $this->post(route('training.action.completepart', [$training, $blocked]))->assertSessionHasErrors();
+            $this->assertNull($this->partCompletedAt($training, $blocked));
+        }
+    }
+
+    #[Test]
+    public function a_missing_student_rating_hides_tiers_but_not_the_next_vatsim_part(): void
+    {
+        $training = $this->openTrainingInDivision();
+        $training->user->update(['rating' => null]);
+        $this->attachVatsimRating($training, VatsimRating::S3, 'S3');
+        $tier = $this->attachNamedFacilityRating($training, 'EKCH TWR', 'T1', VatsimRating::S2);
+
+        $this->actingAs($this->moderatorFor($training))->get($training->path())->assertOk()
+            ->assertSee('Complete S3')->assertDontSee('Complete EKCH TWR');
+        $this->post(route('training.action.completepart', [$training, $tier]))->assertSessionHasErrors();
+        $this->assertNull($this->partCompletedAt($training, $tier));
+    }
+
+    #[Test]
+    public function a_stale_sign_off_cannot_grant_a_tier_removed_by_an_edit(): void
+    {
+        $training = $this->openTrainingInDivision();
+        $training->user->update(['rating' => VatsimRating::S2]);
+        $s2 = $this->attachVatsimRating($training, VatsimRating::S2);
+        $s3 = $this->attachVatsimRating($training, VatsimRating::S3);
+        $tier = $this->attachNamedFacilityRating($training, 'EKCH TWR', 'T1', VatsimRating::S2);
+        $this->assertTrue($training->completableParts()->contains($tier));
+        DivisionApi::shouldReceive('assignTierEndorsement')->never();
+
+        $this->actingAs($this->moderatorFor($training))->patch(route('training.update.request', $training), [
+            'type' => 1, 'ratings' => [$s2->id, $s3->id],
+        ])->assertSessionHasNoErrors();
+        $this->assertNotNull(app(TrainingService::class)->completeRatingPart($training, $tier));
+        $this->assertDatabaseMissing('training_activity', ['training_id' => $training->id, 'type' => 'RATING']);
+    }
+
+    #[Test]
+    public function a_rolled_back_last_part_does_not_send_a_closure_notification(): void
+    {
+        Notification::fake();
+        $training = $this->openTrainingInDivision();
+        $first = $this->attachVatsimRating($training, VatsimRating::S1);
+        $last = $this->attachVatsimRating($training, VatsimRating::S2);
+        $this->actingAs($this->moderatorFor($training));
+        $service = app(TrainingService::class);
+        $this->assertNull($service->completeRatingPart($training, $first));
+
+        DB::beginTransaction();
+        $this->assertNull($service->completeRatingPart($training, $last));
+        $this->assertSame(TrainingStatus::COMPLETED, $training->fresh()->status);
+        DB::rollBack();
+
+        Notification::assertNotSentTo($training->user, TrainingClosedNotification::class);
+        $this->assertTrue($training->fresh()->status->isInProgress());
+        $this->assertNull($service->completeRatingPart($training, $last));
+        Notification::assertSentToTimes($training->user, TrainingClosedNotification::class, 1);
+    }
+
+    #[Test]
+    public function a_retry_reconciles_a_remote_grant_after_local_rollback_without_another_post(): void
+    {
+        $training = $this->openTrainingInDivision();
+        $training->user->update(['rating' => VatsimRating::S2]);
+        $tier = $this->attachNamedFacilityRating($training, 'EKCH TWR', 'T1', VatsimRating::S2);
+        $this->attachVatsimRating($training, VatsimRating::S3);
+        $this->actingAs($this->moderatorFor($training));
+        $service = app(TrainingService::class);
+        $before = new ClientResponse(new GuzzleResponse(200, [], json_encode(['data' => [
+            ['user_cid' => $training->user_id, 'position' => 'OTHER'],
+            ['user_cid' => $training->user_id + 1, 'position' => $tier->name],
+        ]])));
+        $after = new ClientResponse(new GuzzleResponse(200, [], json_encode(['data' => [
+            ['user_cid' => (string) $training->user_id, 'position' => 'ekch twr'],
+        ]])));
+        DivisionApi::shouldReceive('getTierEndorsements')->with(1)->twice()->andReturn($before, $after);
+        DivisionApi::shouldReceive('assignTierEndorsement')->once()->andReturn(new ClientResponse(new GuzzleResponse(201)));
+
+        DB::beginTransaction();
+        $this->assertNull($service->completeRatingPart($training, $tier));
+        DB::rollBack();
+        $this->assertNull($this->partCompletedAt($training, $tier));
+        $this->assertNull($service->completeRatingPart($training, $tier));
+        $this->assertNotNull($this->partCompletedAt($training, $tier));
+        $this->assertTrue($training->user->endorsements()->sole()->ratings->contains($tier));
+    }
+
+    #[Test]
+    public function a_failed_partial_tier_grant_preserves_the_old_endorsement_and_can_be_retried(): void
+    {
+        $training = $this->openTrainingInDivision();
+        $training->user->update(['rating' => VatsimRating::S3]);
+        $tier = $this->attachNamedFacilityRating($training, 'EKCH APP', 'T2', VatsimRating::S3);
+        $this->attachNamedFacilityRating($training, 'ENGM TWR', 'T1', VatsimRating::S2);
+        $old = $this->priorFacilityEndorsement($training, $tier);
+        $failed = new ClientResponse(new GuzzleResponse(422, [], json_encode(['message' => 'Rejected'])));
+        $empty = new ClientResponse(new GuzzleResponse(200, [], '{"data":[]}'));
+        DivisionApi::shouldReceive('getTierEndorsements')->with(2)->times(3)->andReturn($failed, $empty, $empty);
+        DivisionApi::shouldReceive('assignTierEndorsement')->twice()->andReturn($failed, false);
+        DivisionApi::shouldReceive('getName')->andReturn('VATEUD');
+        $signOff = route('training.action.completepart', [$training, $tier]);
+
+        $this->actingAs($this->moderatorFor($training))->get($training->path())->assertOk()
+            ->assertSee('Complete EKCH APP')->assertSee('Complete ENGM TWR')->assertDontSee('No rating upgrade request');
+        $this->post($signOff)->assertSessionHasErrors();
+        $this->post($signOff)->assertSessionHasErrors();
+        $this->assertFalse((bool) $old->fresh()->revoked);
+        $this->assertNull($this->partCompletedAt($training, $tier));
+        $this->assertDatabaseMissing('training_activity', ['training_id' => $training->id, 'type' => 'RATING']);
+
+        $this->post($signOff)->assertSessionHas('success');
+        $this->assertTrue((bool) $old->fresh()->revoked);
+        $this->assertNotNull($this->partCompletedAt($training, $tier));
+        $this->assertTrue($training->fresh()->status->isInProgress());
+    }
+
+    #[Test]
+    public function reopening_allows_a_fresh_tier_grant_without_moving_the_original_completion_date(): void
+    {
+        Notification::fake();
+        $training = $this->openTrainingInDivision();
+        $training->user->update(['rating' => VatsimRating::S2]);
+        $tier = $this->attachNamedFacilityRating($training, 'EKCH TWR', 'T1', VatsimRating::S2);
+        $other = $this->openTrainingInDivision();
+        $other->ratings()->attach($tier->id, ['completed_at' => now(), 'partially_completed_at' => now()]);
+        $this->attachVatsimRating($training, VatsimRating::S3);
+        DivisionApi::shouldReceive('getTierEndorsements')->with(1)->once()->andReturn(null);
+        DivisionApi::shouldReceive('assignTierEndorsement')->twice()->andReturn(false);
+        $details = route('training.update.details', $training);
+
+        $this->actingAs($this->moderatorFor($training))
+            ->post(route('training.action.completepart', [$training, $tier]))->assertSessionHas('success');
+        $original = $this->partCompletedAt($training, $tier);
+        $this->get($training->path())->assertOk()->assertSee('(' . Carbon::parse($original)->toEuropeanDate() . ')');
+        $this->travel(1)->day();
+        $this->patch($details, ['status' => TrainingStatus::COMPLETED->value])->assertSessionHasNoErrors();
+        $this->travel(1)->day();
+        $this->patch($details, ['status' => TrainingStatus::ACTIVE_TRAINING->value])->assertSessionHasNoErrors();
+        $this->assertSame($tier->id, $training->fresh()->outstandingRatings()->sole()->id);
+        $this->assertTrue($other->fresh()->outstandingRatings()->isEmpty());
+        $this->get($training->path())->assertOk()->assertDontSee('(' . Carbon::parse($original)->toEuropeanDate() . ')');
+        $this->post(route('training.action.complete', $training))->assertSessionHas('success');
+        $this->assertSame($original, $this->partCompletedAt($training, $tier));
+        $this->assertSame(1, $training->user->endorsements()->where('revoked', false)->count());
     }
 
     #[Test]
@@ -1500,7 +1715,7 @@ class TrainingsTest extends TestCase
     }
 
     #[Test]
-    public function the_control_completes_the_whole_training_when_only_endorsement_ratings_remain(): void
+    public function the_control_only_offers_whole_completion_when_non_tier_facility_ratings_remain(): void
     {
         Notification::fake();
         Setting::set('atcActivityBasedOnTotalHours', false);
