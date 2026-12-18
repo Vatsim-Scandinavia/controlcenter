@@ -13,7 +13,6 @@ use Carbon\Carbon;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Console\Command;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Psr\Http\Message\ResponseInterface;
@@ -38,12 +37,7 @@ class UpdateAtcHours extends Command
      */
     protected $description = 'Updates the ATC hours for eligible members';
 
-    /**
-     * Create a new command instance.
-     *
-     * @return void
-     */
-    public function __construct()
+    public function __construct(private AtcActivityService $atcActivityService)
     {
         parent::__construct();
     }
@@ -51,7 +45,7 @@ class UpdateAtcHours extends Command
     /**
      * Execute the console command.
      */
-    public function handle(AtcActivityService $atcActivityService): void
+    public function handle(): void
     {
         // Fetch settings
         $this->qualificationPeriod = Setting::get('atcActivityQualificationPeriod', 12);
@@ -59,8 +53,8 @@ class UpdateAtcHours extends Command
 
         // Fetch members
         $optionalUserIdFilter = $this->argument('user');
-        $ratedMembers = $atcActivityService->associatedControllers((bool) Setting::get('atcActivityAllowReactivation'), $optionalUserIdFilter);
-        $members = User::whereIn('id', $ratedMembers->pluck('id'))->get();
+        $members = $this->atcActivityService->associatedControllers((bool) Setting::get('atcActivityAllowReactivation'), $optionalUserIdFilter)
+            ->load('visitingEndorsements.areas');
 
         $this->info('Found ' . $members->count() . ' members to update. This will take ' . round((($members->count() * 7) / 60), 1) . ' minutes to respect API throttle.');
 
@@ -137,7 +131,10 @@ class UpdateAtcHours extends Command
 
         $periodStart = Carbon::now()->subMonths($this->qualificationPeriod);
 
-        foreach (Area::all() as $area) {
+        // Skipping areas where the activity does not count only saves work: it would not count anyway.
+        $areas = Area::all()->filter(fn (Area $area): bool => $this->atcActivityService->countsIn($member, $area));
+
+        foreach ($areas as $area) {
             $sessionsInArea = $sessions
                 ->filter(fn ($session) => Vatsim::isDivisionCallsign($session->callsign, $divisionCallsignPrefixes[$area->id]));
 
@@ -167,22 +164,17 @@ class UpdateAtcHours extends Command
             }
 
             // Update in database or create if not found
-            try {
-                $activity = AtcActivity::where('user_id', $member->id)->where('area_id', $area->id)->firstOrFail();
-                $activity->hours = $hoursActiveInArea;
-                $activity->last_online = $lastConnection;
-                $activity->hours_in_period = $hoursInPeriod;
-                $activity->save();
-            } catch (ModelNotFoundException $e) {
-                if ($hoursActiveInArea > 0) {
-                    AtcActivity::create([
-                        'user_id' => $member->id,
-                        'area_id' => $area->id,
-                        'hours' => $hoursActiveInArea,
-                        'last_online' => $lastConnection,
-                    ]);
-                }
+            $activity = AtcActivity::where('user_id', $member->id)->where('area_id', $area->id)->first()
+                ?? $this->atcActivityService->createFirstActivity($member, $area, $hoursActiveInArea);
+
+            if ($activity === null) {
+                continue;
             }
+
+            $activity->hours = $hoursActiveInArea;
+            $activity->last_online = $lastConnection;
+            $activity->hours_in_period = $hoursInPeriod;
+            $activity->save();
         }
     }
 

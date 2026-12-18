@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\VisitingEndorsement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection as SupportCollection;
 
 /**
@@ -28,6 +29,11 @@ use Illuminate\Support\Collection as SupportCollection;
  */
 class AtcActivityService
 {
+    /**
+     * Days of grace a Visitor gets in an endorsed area.
+     */
+    public const VISITOR_GRACE_PERIOD_DAYS = 30;
+
     /**
      * Whether the user's activity counts in the area: in every area for a
      * user in the division, otherwise only in areas a current Visiting
@@ -316,8 +322,13 @@ class AtcActivityService
     }
 
     /**
-     * Controllers rated S1 or above in the division, whose hours the hours
-     * sync updates.
+     * Controllers rated S1 or above whose hours the hours sync updates:
+     * users in the division, and current Visitors.
+     *
+     * Unless $includeInactive, a controller needs an active row that
+     * counts. A Visitor is still included while an endorsed area has no row
+     * yet: that area was never synced, which is not the same as going
+     * inactive, and the sync gives it the Visitor grace period.
      *
      * @param  bool  $includeInactive  also include controllers with no active row
      * @param  array<int, int>  $userIds  limit to these users; empty means all
@@ -325,19 +336,86 @@ class AtcActivityService
      */
     public function associatedControllers(bool $includeInactive = false, array $userIds = []): Collection
     {
-        $query = User::where('rating', '>=', VatsimRating::S1->value)->inDivision();
+        $query = $this->whereCountsIn(User::where('rating', '>=', VatsimRating::S1->value));
 
         if (! empty($userIds)) {
             $query->whereIn('id', $userIds);
         }
 
         if (! $includeInactive) {
-            $query->whereHas('atcActivity', function (Builder $query): void {
-                $query->where('atc_active', true);
+            $query->where(function (Builder $query): void {
+                $this->whereHasActiveCountedRow($query)
+                    ->orWhereHas('visitingEndorsements', function (Builder $endorsement): void {
+                        $endorsement->current()->whereHas('areas', function (Builder $area): void {
+                            $area->whereNotExists(function (QueryBuilder $activity): void {
+                                $activity->from('atc_activities')
+                                    ->whereColumn('atc_activities.user_id', 'endorsements.user_id')
+                                    ->whereColumn('atc_activities.area_id', 'areas.id');
+                            });
+                        });
+                    });
             });
         }
 
         return $query->get();
+    }
+
+    /**
+     * Create the user's first row in an area when the hours sync finds none,
+     * or return null when there should be none yet.
+     *
+     * A Visitor gets a row in each endorsed area at once, active with the
+     * Visitor grace period, so they have time to log hours. A user in the
+     * division only gets a row once they have hours there, and it starts
+     * inactive, as before.
+     */
+    public function createFirstActivity(User $user, Area $area, float $hours): ?AtcActivity
+    {
+        if (! $user->isInDivision()) {
+            return $this->grantVisitorGracePeriod($user, [$area])->first();
+        }
+
+        if ($hours <= 0) {
+            return null;
+        }
+
+        return AtcActivity::createOrFirst(['user_id' => $user->id, 'area_id' => $area->id], ['hours' => 0]);
+    }
+
+    /**
+     * Give a Visitor VISITOR_GRACE_PERIOD_DAYS of grace in each given area
+     * their current Visiting endorsement covers: the row is made active, and
+     * created if missing. A longer grace period already running is kept.
+     * Users in the division and users below S1 are not Visitors and get
+     * nothing.
+     *
+     * Safe to repeat and to run alongside the hours sync: a row created at
+     * the same moment elsewhere is picked up instead of inserted twice.
+     *
+     * @param  iterable<int, Area>  $areas
+     * @return Collection<int, AtcActivity> the granted rows
+     */
+    public function grantVisitorGracePeriod(User $user, iterable $areas): Collection
+    {
+        $granted = new Collection;
+
+        if ($user->isInDivision() || ! $user->rating?->isGreaterThanOrEqual(VatsimRating::S1)) {
+            return $granted;
+        }
+
+        $graceUntil = now()->addDays(self::VISITOR_GRACE_PERIOD_DAYS);
+
+        foreach ($areas as $area) {
+            if (! $this->countsIn($user, $area)) {
+                continue;
+            }
+
+            $granted->push(AtcActivity::grantGracePeriod($user, $area, $graceUntil));
+        }
+
+        $user->unsetRelation('atcActivity');
+
+        return $granted;
     }
 
     /**
