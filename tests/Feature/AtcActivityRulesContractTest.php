@@ -267,7 +267,7 @@ class AtcActivityRulesContractTest extends TestCase
             [
                 'member with hours', 'member with too few hours', 'member in grace', 'member whose grace ended',
                 'member of an accepted subdivision', 'visitor with hours', 'visitor in grace',
-                'visitor with hours outside endorsed area', 'visitor active only outside endorsed area', 'visitor without activity',
+                'visitor with hours outside endorsed area',
                 'trainee', 'recently completed',
             ],
             collect($this->users)->filter(fn (User $user): bool => in_array($user->id, $allowed))->keys()->all()

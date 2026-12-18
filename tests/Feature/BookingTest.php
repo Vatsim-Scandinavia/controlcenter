@@ -238,6 +238,28 @@ class BookingTest extends TestCase
         ];
     }
 
+    #[Test]
+    public function a_visitor_who_is_not_atc_active_cannot_create_bookings(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $area = Area::factory()->create();
+        $visitor = $this->createVisitor($area);
+        $visitor->atcActivity()->create(['area_id' => $area->id, 'hours' => 0, 'atc_active' => false]);
+
+        $this->assertFalse($visitor->can('create', Booking::class));
+    }
+
+    #[Test]
+    public function a_visitor_who_is_atc_active_can_create_bookings(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $area = Area::factory()->create();
+        $visitor = $this->createVisitor($area);
+        $visitor->atcActivity()->create(['area_id' => $area->id, 'hours' => 40, 'atc_active' => true]);
+
+        $this->assertTrue($visitor->can('create', Booking::class));
+    }
+
     /**
      * Validate that a booking cannot be created with the same start and end date.
      */
@@ -427,6 +449,21 @@ class BookingTest extends TestCase
         [$visitor, , $otherPosition] = $this->visitorWithActivityInTwoAreas();
 
         $this->createBooking($visitor, $otherPosition);
+    }
+
+    #[Test]
+    public function positions_in_an_area_with_only_an_inactive_row_are_not_bookable(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $activeArea = Area::factory()->create();
+        $inactiveArea = Area::factory()->create();
+        $inactivePosition = Position::factory()->create(['area_id' => $inactiveArea->id, 'rating' => VatsimRating::S1->value]);
+        $user = User::factory()->member()->create(['rating' => VatsimRating::S1->value]);
+        $user->atcActivity()->create(['area_id' => $activeArea->id, 'atc_active' => true, 'hours' => 20]);
+        $user->atcActivity()->create(['area_id' => $inactiveArea->id, 'atc_active' => false, 'hours' => 0]);
+
+        $this->assertFalse($this->app->make(BookingService::class)->getBookablePositions($user)->contains('id', $inactivePosition->id));
+        $this->actingAs($user)->post(route('booking.store'), $this->bookingRequest($inactivePosition))->assertForbidden();
     }
 
     /**

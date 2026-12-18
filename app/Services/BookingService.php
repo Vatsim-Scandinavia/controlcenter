@@ -54,7 +54,7 @@ class BookingService
             if (Setting::get('atcActivityBasedOnTotalHours')) {
                 $positions = Position::where('rating', '<=', $user->rating->value)->get();
             } else {
-                $activeAreas = $this->atcActivityService->countedActivity($user)->pluck('area_id');
+                $activeAreas = $this->atcActivityService->countedActivity($user)->where('atc_active', true)->pluck('area_id');
                 $positionsInAreas = Position::whereIn('area_id', $activeAreas)->where('rating', '<=', $user->rating->value)->get();
                 $positions = $positions->merge($positionsInAreas);
             }

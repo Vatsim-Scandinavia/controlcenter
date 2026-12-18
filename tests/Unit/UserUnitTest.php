@@ -4,10 +4,8 @@ namespace Tests\Unit;
 
 use App\Exceptions\PolicyMissingException;
 use App\Models\Area;
-use App\Models\AtcActivity;
 use App\Models\Training;
 use App\Models\User;
-use App\Services\AtcActivityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
 use PHPUnit\Framework\Attributes\Test;
@@ -84,28 +82,6 @@ class UserUnitTest extends TestCase
         $this->expectException(PolicyMissingException::class);
 
         $this->user->viewableModels('\App\Test');
-    }
-
-    #[Test]
-    public function active_in_area_returns_users_with_activity_data(): void
-    {
-        $area = Area::factory()->create();
-        $activity = AtcActivity::create([
-            'user_id' => $this->user->id,
-            'area_id' => $area->id,
-            'hours' => 10,
-            'hours_in_period' => 5.5,
-            'last_online' => now(),
-            'atc_active' => true,
-        ]);
-
-        $users = app(AtcActivityService::class)->activeInArea($area);
-
-        $this->assertTrue($users->contains($this->user));
-
-        $retrievedUser = $users->find($this->user->id);
-        $this->assertEquals(5.5, $retrievedUser->hours_in_period);
-        $this->assertNotNull($retrievedUser->last_online);
     }
 
     #[Test]

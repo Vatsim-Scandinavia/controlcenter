@@ -23,11 +23,13 @@ class InDivisionTest extends TestCase
     private function assertInDivision(array $users, array $expectedInDivision): void
     {
         $scoped = User::inDivision()->pluck('id')->all();
+        $outside = User::outsideDivision()->pluck('id')->all();
         $expectedIds = collect($expectedInDivision)->pluck('id')->all();
 
         foreach ($users as $user) {
             $this->assertSame(in_array($user->id, $expectedIds), $user->fresh()->isInDivision(), "isInDivision() for user {$user->id}");
             $this->assertSame(in_array($user->id, $expectedIds), in_array($user->id, $scoped), "scopeInDivision() for user {$user->id}");
+            $this->assertSame(! in_array($user->id, $expectedIds), in_array($user->id, $outside), "scopeOutsideDivision() for user {$user->id}");
         }
     }
 
