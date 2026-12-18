@@ -49,9 +49,7 @@ class UpdateAtcActivity extends Command
 
                 $userActivities = $user->atcActivity;
                 $totalHours = $userActivities->sum('hours');
-                $hasAnyGrace = $userActivities
-                    ->where('start_of_grace_period', '>=', now()->subMonths(Setting::get('atcActivityGracePeriod', 12)))
-                    ->count();
+                $hasAnyGrace = $userActivities->contains(fn (AtcActivity $activity): bool => $activity->isInGracePeriod());
 
                 if ($totalHours < Setting::get('atcActivityRequirement', 10) && ! $hasAnyGrace) {
                     $userActivities->map(fn ($a) => $atcActivitiesToSetAsInactive->push($a));
@@ -113,11 +111,9 @@ class UpdateAtcActivity extends Command
 
     /**
      * Check if the member is outside of their grace period. Grace period is not set or has expired
-     *
-     * @param AtcActivity atcActivity
      */
-    private static function notInGracePeriod(AtcActivity $atcActivity)
+    private static function notInGracePeriod(AtcActivity $atcActivity): bool
     {
-        return $atcActivity->start_of_grace_period == null || now()->subMonths(Setting::get('atcActivityGracePeriod', 12))->gte($atcActivity->start_of_grace_period);
+        return ! $atcActivity->isInGracePeriod();
     }
 }

@@ -41,8 +41,10 @@ class SendAtcInactivityReminder extends Command
         })
             ->where(function ($query) {
                 // Only send reminders if the controller's grace period is 2/3rd completed or outside grace. This way they get headsup before it expires the day grace period ends.
-                $query->where('start_of_grace_period', '<=', now()->subMonths(Setting::get('atcActivityGracePeriod', 12) * 0.66))
-                    ->orWhereNull('start_of_grace_period');
+                // TODO: Improve the reminder timing. The int cast rounds the lead time down to whole months, so reminders start about a month earlier than 2/3rd at a 12 month grace period.
+                $gracePeriodMonths = (int) Setting::get('atcActivityGracePeriod', 12);
+                $query->where('grace_until', '<=', now()->addMonths($gracePeriodMonths - (int) ($gracePeriodMonths * 0.66)))
+                    ->orWhereNull('grace_until');
             })
             ->get();
 

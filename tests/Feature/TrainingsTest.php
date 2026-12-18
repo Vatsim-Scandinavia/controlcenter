@@ -884,7 +884,7 @@ class TrainingsTest extends TestCase
             'area_id' => $training->area->id,
             'hours' => 0,
             'atc_active' => true,
-            'start_of_grace_period' => now()->subMonths(6),
+            'grace_until' => now()->addMonths(6),
         ]);
 
         DivisionApi::shouldReceive('assignTierEndorsement')->never();
@@ -895,7 +895,7 @@ class TrainingsTest extends TestCase
 
         // Deliberate: finishing another training earns a fresh window rather than
         // running out the one already in progress.
-        $this->assertTrue($activity->fresh()->start_of_grace_period->greaterThan(now()->subMinute()));
+        $this->assertTrue($activity->fresh()->grace_until->greaterThan(now()->addMonths(12)->subMinute()));
     }
 
     #[Test]
