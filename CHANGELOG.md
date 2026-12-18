@@ -3,6 +3,18 @@
 > [!IMPORTANT]
 > Before upgrading, read the [Upgrading guide](https://docs.vatsca.org/controlcenter/latest/upgrade/) for the manual steps and breaking changes that apply to your version.
 
+## [7.5.0](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.4.3...v7.5.0) (2026-12-18)
+
+
+### Features
+
+* **activity:** count activity only in areas where it counts ([#1798](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1798)) ([d9eb6cb](https://github.com/Vatsim-Scandinavia/controlcenter/commit/d9eb6cb4102be5260af940cc4a16894b9071e2ca))
+
+
+### Bug Fixes
+
+* **bookings:** offer positions only in areas where activity counts ([#1800](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1800)) ([4ac05aa](https://github.com/Vatsim-Scandinavia/controlcenter/commit/4ac05aa0961d0cd433f44f79bb5a7bfd4f3871ed))
+
 ## [7.4.3](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.4.2...v7.4.3) (2026-12-17)
 
 
