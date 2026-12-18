@@ -10,10 +10,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\CreatesVisitors;
 use Tests\TestCase;
 
 class UpdateMemberDetailsTest extends TestCase
 {
+    use CreatesVisitors;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -38,7 +40,7 @@ class UpdateMemberDetailsTest extends TestCase
     }
 
     #[Test]
-    public function the_sweep_keeps_activity_of_controllers_in_the_division(): void
+    public function the_sweep_leaves_activity_alone_and_leaving_the_division_stops_it_counting(): void
     {
         $ownerActivity = $this->createActiveController('SCA');
         $acceptedActivity = $this->createActiveController('ABC');
@@ -48,7 +50,22 @@ class UpdateMemberDetailsTest extends TestCase
 
         $this->assertTrue($ownerActivity->refresh()->atc_active);
         $this->assertTrue($acceptedActivity->refresh()->atc_active);
-        $this->assertFalse($departedActivity->refresh()->atc_active);
+        $this->assertTrue($departedActivity->refresh()->atc_active);
+        $this->assertTrue($ownerActivity->user->isAtcActive());
+        $this->assertTrue($acceptedActivity->user->isAtcActive());
+        $this->assertFalse($departedActivity->user->isAtcActive());
+    }
+
+    #[Test]
+    public function a_visitor_keeps_their_activity_in_their_endorsed_area(): void
+    {
+        $visitorActivity = $this->createActiveController('XYZ');
+        $this->grantVisitingEndorsement($visitorActivity->user, $visitorActivity->area);
+
+        $this->artisan('update:member:details')->assertSuccessful();
+
+        $this->assertTrue($visitorActivity->refresh()->atc_active);
+        $this->assertTrue($visitorActivity->user->fresh()->isAtcActive($visitorActivity->area));
     }
 
     #[Test]

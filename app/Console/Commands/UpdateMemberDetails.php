@@ -4,14 +4,11 @@ namespace App\Console\Commands;
 
 use App\Helpers\LogName;
 use App\Helpers\TrainingStatus;
-use App\Models\AtcActivity;
 use App\Models\Training;
 use App\Models\User;
 use App\Notifications\TrainingClosedNotification;
 use App\Services\ActivityLogService;
-use App\Services\AtcActivityService;
 use Illuminate\Console\Command;
-use Illuminate\Database\Eloquent\Builder;
 
 class UpdateMemberDetails extends Command
 {
@@ -41,8 +38,11 @@ class UpdateMemberDetails extends Command
 
     /**
      * Execute the console command.
+     *
+     * Leaving the division does not touch ATC activity: AtcActivityService
+     * stops counting it at once, and counts it again if the user returns.
      */
-    public function handle(AtcActivityService $atcActivityService): void
+    public function handle(): void
     {
         $mentors = User::allWithRole('mentor');
 
@@ -100,24 +100,6 @@ class UpdateMemberDetails extends Command
         }
 
         $this->info($count . ' trainings affected.');
-
-        // Make users who left division inactive
-        $this->info('Making users who left division inactive...');
-        $count = 0;
-
-        $membersNotInDivision = User::whereNot(fn (Builder $query): Builder => $query->inDivision())->get();
-        $activeMembersNotInDivision = $atcActivityService->activeControllers($membersNotInDivision->pluck('id')->toArray());
-
-        $activeMembersNotInDivision->each(function ($member) use (&$count) {
-
-            // Set as ATC Inactive
-            $atcActivitiesToSetAsInactive = $member->atcActivity->where('atc_active', true);
-            AtcActivity::whereIn('id', $atcActivitiesToSetAsInactive->pluck('id'))->update(['atc_active' => false]);
-
-            $count++;
-        });
-
-        $this->info($count . ' users affected.');
 
         $this->info('Done');
     }

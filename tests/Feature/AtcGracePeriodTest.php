@@ -15,11 +15,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\CreatesVisitors;
 use Tests\TestCase;
 
 class AtcGracePeriodTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesVisitors, RefreshDatabase;
 
     private const MIGRATION = 'migrations/2026_12_16_234601_replace_start_of_grace_period_with_grace_until_on_atc_activities.php';
 
@@ -166,5 +167,23 @@ class AtcGracePeriodTest extends TestCase
         $expectReminder
             ? Notification::assertSentTo($activity->user, AtcSoonInactiveNotification::class)
             : Notification::assertNothingSent();
+    }
+
+    #[Test]
+    public function the_inactivity_reminder_skips_activity_that_no_longer_counts(): void
+    {
+        Notification::fake();
+        Setting::set('atcActivityInactivityReminder', 5);
+        $area = Area::factory()->create();
+        $departedMember = User::factory()->create(['rating' => VatsimRating::C1, 'division' => 'ZZZZ', 'subdivision' => null]);
+        $formerVisitor = $this->createVisitor($area, endorsementAttributes: ['revoked' => true]);
+
+        foreach ([$departedMember, $formerVisitor] as $user) {
+            AtcActivity::create(['user_id' => $user->id, 'area_id' => $area->id, 'hours' => 1, 'atc_active' => true]);
+        }
+
+        $this->artisan('send:atcinactivityreminder')->assertSuccessful();
+
+        Notification::assertNothingSent();
     }
 }
