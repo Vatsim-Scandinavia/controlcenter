@@ -7,6 +7,7 @@ use App\Facades\DivisionApi;
 use App\Models\Endorsement;
 use App\Models\Rating;
 use App\Models\User;
+use App\Services\AtcActivityService;
 use App\Services\DivisionApi\DivisionApiError;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,7 +31,7 @@ class SyncEndorsements extends Command
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(AtcActivityService $atcActivityService): int
     {
 
         if (! Setting::get('divisionApiEnabled')) {
@@ -75,7 +76,7 @@ class SyncEndorsements extends Command
                 $apiEndorsements = $apiEndorsements->where('position', strtoupper($rating->name));
 
                 // Relevant users we want to display endorsements of
-                $relevantActiveUsers = User::getActiveAtcMembers()->filter(function ($user) use ($rating) {
+                $relevantActiveUsers = $atcActivityService->activeControllers()->filter(function ($user) use ($rating) {
                     // Only keep users who are active in Rating's area
                     return $user->isAtcActive($rating->areas->first());
                 });
@@ -136,5 +137,6 @@ class SyncEndorsements extends Command
 
         $this->info('Done!');
 
+        return Command::SUCCESS;
     }
 }

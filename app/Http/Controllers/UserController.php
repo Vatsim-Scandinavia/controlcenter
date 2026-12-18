@@ -13,6 +13,7 @@ use App\Models\TrainingExamination;
 use App\Models\TrainingReport;
 use App\Models\User;
 use App\Models\VisitingEndorsement;
+use App\Services\AtcActivityService;
 use App\Services\StatisticsService;
 use Carbon\Carbon;
 use GuzzleHttp\Client;
@@ -38,11 +39,9 @@ class UserController extends Controller
     /**
      * Display a listing of the resource.
      *
-     * @return View
-     *
      * @throws AuthorizationException
      */
-    public function index()
+    public function index(AtcActivityService $atcActivityService): View
     {
         $this->authorize('index', \Auth::user());
 
@@ -60,7 +59,7 @@ class UserController extends Controller
         $apiUsers = [];
         $ccUsers = User::pluck('id');
         $ccUsersHours = AtcActivity::all();
-        $ccUsersActive = User::getActiveAtcMembers()->pluck('id');
+        $ccUsersActive = $atcActivityService->activeControllers()->pluck('id');
 
         if (config('vatsim.core_api_token')) {
             foreach ($response as $data) {

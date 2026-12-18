@@ -8,6 +8,7 @@ use App\Helpers\Vatsim;
 use App\Models\Area;
 use App\Models\AtcActivity;
 use App\Models\User;
+use App\Services\AtcActivityService;
 use Carbon\Carbon;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
@@ -49,10 +50,8 @@ class UpdateAtcHours extends Command
 
     /**
      * Execute the console command.
-     *
-     * @return mixed
      */
-    public function handle()
+    public function handle(AtcActivityService $atcActivityService): void
     {
         // Fetch settings
         $this->qualificationPeriod = Setting::get('atcActivityQualificationPeriod', 12);
@@ -60,7 +59,7 @@ class UpdateAtcHours extends Command
 
         // Fetch members
         $optionalUserIdFilter = $this->argument('user');
-        $ratedMembers = User::getAssociatedActiveAtcMembers(! Setting::get('atcActivityAllowReactivation'), $optionalUserIdFilter);
+        $ratedMembers = $atcActivityService->associatedControllers((bool) Setting::get('atcActivityAllowReactivation'), $optionalUserIdFilter);
         $members = User::whereIn('id', $ratedMembers->pluck('id'))->get();
 
         $this->info('Found ' . $members->count() . ' members to update. This will take ' . round((($members->count() * 7) / 60), 1) . ' minutes to respect API throttle.');

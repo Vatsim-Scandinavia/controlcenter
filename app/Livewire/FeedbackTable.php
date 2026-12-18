@@ -6,7 +6,7 @@ use App\Models\Area;
 use App\Models\Feedback;
 use App\Models\ManagementReport;
 use App\Models\Position;
-use App\Models\User;
+use App\Services\AtcActivityService;
 use App\Services\Sql\Sql;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,6 +50,17 @@ class FeedbackTable extends Component
      * plain table render.
      */
     public bool $showReferenceOptions = false;
+
+    protected AtcActivityService $atcActivityService;
+
+    /**
+     * Livewire does not keep services between requests, so inject them on
+     * every request.
+     */
+    public function boot(AtcActivityService $atcActivityService): void
+    {
+        $this->atcActivityService = $atcActivityService;
+    }
 
     public function mount(): void
     {
@@ -132,7 +143,7 @@ class FeedbackTable extends Component
         return view('livewire.feedback-table', [
             'feedbacks' => $feedbacks,
             'areas' => $this->filterAreas($areas),
-            'editControllers' => $this->showReferenceOptions ? User::getActiveAtcMembers() : collect(),
+            'editControllers' => $this->showReferenceOptions ? $this->atcActivityService->activeControllers() : collect(),
             'editPositions' => $this->showReferenceOptions ? Position::all() : collect(),
             'editAreas' => $areas,
         ]);

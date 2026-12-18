@@ -9,6 +9,7 @@ use App\Models\Training;
 use App\Models\User;
 use App\Notifications\TrainingClosedNotification;
 use App\Services\ActivityLogService;
+use App\Services\AtcActivityService;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -40,10 +41,8 @@ class UpdateMemberDetails extends Command
 
     /**
      * Execute the console command.
-     *
-     * @return void
      */
-    public function handle()
+    public function handle(AtcActivityService $atcActivityService): void
     {
         $mentors = User::allWithRole('mentor');
 
@@ -107,7 +106,7 @@ class UpdateMemberDetails extends Command
         $count = 0;
 
         $membersNotInDivision = User::whereNot(fn (Builder $query): Builder => $query->inDivision())->get();
-        $activeMembersNotInDivision = User::getActiveAtcMembers($membersNotInDivision->pluck('id')->toArray());
+        $activeMembersNotInDivision = $atcActivityService->activeControllers($membersNotInDivision->pluck('id')->toArray());
 
         $activeMembersNotInDivision->each(function ($member) use (&$count) {
 

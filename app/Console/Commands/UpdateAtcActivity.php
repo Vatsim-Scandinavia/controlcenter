@@ -5,8 +5,8 @@ namespace App\Console\Commands;
 use anlutro\LaravelSettings\Facade as Setting;
 use App\Models\Area;
 use App\Models\AtcActivity;
-use App\Models\User;
 use App\Notifications\InactivityNotification;
+use App\Services\AtcActivityService;
 use Illuminate\Console\Command;
 
 class UpdateAtcActivity extends Command
@@ -27,10 +27,8 @@ class UpdateAtcActivity extends Command
 
     /**
      * Execute the console command.
-     *
-     * @return int
      */
-    public function handle()
+    public function handle(AtcActivityService $atcActivityService): int
     {
         // Arguments and options
         $this->info('Starting activity checks ...');
@@ -42,7 +40,7 @@ class UpdateAtcActivity extends Command
         }
 
         // Get users deemed as active
-        $activeUsers = User::getActiveAtcMembers($optionalUserIdFilter);
+        $activeUsers = $atcActivityService->activeControllers($optionalUserIdFilter);
         $atcActivitiesToSetAsInactive = collect();
 
         foreach ($activeUsers as $user) {

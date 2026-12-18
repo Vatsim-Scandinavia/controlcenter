@@ -44,7 +44,7 @@ class SyncRosterTest extends TestCase
     /**
      * A student Core has already been asked to upgrade, whose local VATSIM rating has not
      * caught up yet: active for ATC locally, but still OBS, so the rating >= S1 gate in
-     * getActiveAtcMembers() leaves them out of the active set.
+     * AtcActivityService::activeControllers() leaves them out of the active set.
      */
     private function upgradedButLaggingUser(): User
     {

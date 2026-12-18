@@ -7,6 +7,7 @@ use App\Exceptions\PolicyMethodMissingException;
 use App\Exceptions\PolicyMissingException;
 use App\Helpers\TrainingStatus;
 use App\Helpers\VatsimRating;
+use App\Services\AtcActivityService;
 use App\Services\PermissionMatrix;
 use App\Support\AreaScope;
 use Illuminate\Database\Eloquent\Builder;
@@ -88,35 +89,6 @@ class User extends Authenticatable
                 });
             }
         })->get();
-    }
-
-    /**
-     * Find all users with queried group in the specified area
-     *
-     * @param  Area  $area  the area to check for
-     * @return Illuminate\Database\Eloquent\Collection
-     */
-    public static function allActiveInArea(Area $area)
-    {
-        $query = User::join('atc_activities', 'users.id', '=', 'atc_activities.user_id')
-            ->where('atc_activities.area_id', $area->id)
-            ->where('atc_activities.atc_active', true)
-            ->select('users.*', 'atc_activities.last_online', 'atc_activities.hours_in_period', 'atc_activities.hours', 'atc_activities.start_of_grace_period')
-            ->with(['endorsements']);
-
-        if (Setting::get('atcActivityBasedOnTotalHours')) {
-            $query->where(function ($query) {
-                $query->where('atc_activities.start_of_grace_period', '>', now()->subMonths(Setting::get('atcActivityGracePeriod', 12)))
-                    ->orWhere('atc_activities.hours', '>=', 0);
-            });
-        } else {
-            $query->where(function ($query) {
-                $query->where('atc_activities.start_of_grace_period', '>', now()->subMonths(Setting::get('atcActivityGracePeriod', 12)))
-                    ->orWhere('atc_activities.hours', '>=', Setting::get('atcActivityRequirement', 10));
-            });
-        }
-
-        return $query->get();
     }
 
     public function endorsements()
@@ -271,90 +243,29 @@ class User extends Authenticatable
     }
 
     /**
-     * Check if the user is active as ATC
+     * Check if the user is active as ATC, optionally in one area.
      *
-     * @return bool
+     * A thin delegate for views and policies. Eloquent builds models, so this
+     * resolves the service from the container.
+     *
+     * @see AtcActivityService::isAtcActive()
      */
-    public function isAtcActive(?Area $area = null)
+    public function isAtcActive(?Area $area = null): bool
     {
-        if (Setting::get('atcActivityBasedOnTotalHours')) {
-
-            $atLeastOneAreaActive = AtcActivity::where('user_id', $this->id)->where('atc_active', true)->exists();
-
-            $hasEnoughHours = $this->atcActivity->sum('hours') >= Setting::get('atcActivityRequirement', 10);
-            $isInGracePeriod = $this->atcActivity->where('start_of_grace_period', '>', now()->subMonths(Setting::get('atcActivityGracePeriod', 12)))->count() > 0;
-
-            return $atLeastOneAreaActive && ($hasEnoughHours || $isInGracePeriod);
-        } else {
-            if ($area) {
-                return AtcActivity::where('user_id', $this->id)->where('atc_active', true)->where('area_id', $area->id)->exists();
-            }
-
-            return AtcActivity::where('user_id', $this->id)->where('atc_active', true)->exists();
-        }
-
+        return app(AtcActivityService::class)->isAtcActive($this, $area);
     }
 
     /**
-     * Check if the user is allowed to control online
+     * Check if the user is allowed to control online, optionally in one area.
      *
-     * @return bool
-     */
-    public function isAllowedToControlOnline(?Area $area = null)
-    {
-
-        if (
-            ! $this->isVisiting($area) &&
-            ! $this->isAtcActive($area) &&
-            ! $this->hasActiveTrainings(false, $area) &&
-            ! $this->hasRecentlyCompletedTraining()
-        ) {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * Fetch members that are active as ATC.
+     * A thin delegate for views, policies and commands. Eloquent builds
+     * models, so this resolves the service from the container.
      *
-     * @return EloquentCollection<User>
+     * @see AtcActivityService::isAllowedToControlOnline()
      */
-    public static function getActiveAtcMembers(array $userIds = [])
+    public function isAllowedToControlOnline(?Area $area = null): bool
     {
-        $query = User::where('rating', '>=', VatsimRating::S1->value)
-            ->whereHas('atcActivity', function ($query) {
-                $query->where('atc_active', true);
-            });
-
-        if (! empty($userIds)) {
-            $query->whereIn('id', $userIds);
-        }
-
-        return $query->get();
-    }
-
-    /**
-     * Fetch members that are active as ATC and associated with the sub-/division.
-     *
-     * @return EloquentCollection<User>
-     */
-    public static function getAssociatedActiveAtcMembers(bool $onlyCheckActiveControllers = true, array $userIds = [])
-    {
-        $query = User::where('rating', '>=', VatsimRating::S1->value)
-            ->where(config('app.mode'), config('app.owner_code'));
-
-        if (! empty($userIds)) {
-            $query->whereIn('id', $userIds);
-        }
-
-        if ($onlyCheckActiveControllers) {
-            $query->whereHas('atcActivity', function ($query) {
-                $query->where('atc_active', true);
-            });
-        }
-
-        return $query->get();
+        return app(AtcActivityService::class)->isAllowedToControlOnline($this, $area);
     }
 
     /**

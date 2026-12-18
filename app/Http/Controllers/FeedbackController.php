@@ -9,17 +9,17 @@ use App\Models\Feedback;
 use App\Models\Position;
 use App\Models\User;
 use App\Notifications\FeedbackNotification;
+use App\Services\AtcActivityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
+use Illuminate\View\View;
 
 class FeedbackController extends Controller
 {
     /**
      * Show the form for creating a new resource.
-     *
-     * @return Response
      */
-    public function create()
+    public function create(AtcActivityService $atcActivityService): View|RedirectResponse
     {
 
         if (! Setting::get('feedbackEnabled')) {
@@ -27,7 +27,7 @@ class FeedbackController extends Controller
         }
 
         $positions = Position::all();
-        $controllers = User::getActiveAtcMembers();
+        $controllers = $atcActivityService->activeControllers();
 
         return view('feedback.create', compact('positions', 'controllers'));
     }
