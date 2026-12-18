@@ -62,4 +62,12 @@ class UserFactory extends Factory
             'setting_notify_newexamreport' => false,
         ];
     }
+
+    /**
+     * A user in the division, whose ATC activity counts in every area.
+     */
+    public function member(): static
+    {
+        return $this->state(fn (): array => [config('app.mode') => config('app.owner_code')]);
+    }
 }

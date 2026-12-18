@@ -397,13 +397,12 @@ class User extends Authenticatable
     }
 
     /**
-     * Return if the user has recently finished a training
+     * Return if the user has recently finished a standard training for a
+     * VATSIM rating.
      */
     public function hasRecentlyCompletedTraining(): bool
     {
-        $training = $this->trainings->first(fn (Training $training): bool => $training->isRecentlyCompleted());
-
-        return $training?->isRecentlyCompletedStandard() === true;
+        return $this->trainings->contains(fn (Training $training): bool => $training->isRecentlyCompletedStandard());
     }
 
     /**

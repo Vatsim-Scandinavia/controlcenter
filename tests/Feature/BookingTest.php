@@ -66,7 +66,7 @@ class BookingTest extends TestCase
     #[DataProvider('controllerProvider')]
     public function controllers_with_activity_can_create_bookings(VatsimRating $rating, callable $setup): void
     {
-        $controller = User::factory()->create([
+        $controller = User::factory()->member()->create([
             'rating' => $rating,
         ]);
 
@@ -243,7 +243,7 @@ class BookingTest extends TestCase
     #[Test]
     public function controller_cannot_create_booking_with_same_start_and_end_time(): void
     {
-        $controller = User::factory()->create([
+        $controller = User::factory()->member()->create([
             'rating' => VatsimRating::C1,
         ]);
 
@@ -283,7 +283,7 @@ class BookingTest extends TestCase
     #[Test]
     public function web_store_rolls_the_end_of_an_overnight_booking_to_the_next_day(): void
     {
-        $controller = User::factory()->create(['rating' => VatsimRating::S3->value]);
+        $controller = User::factory()->member()->create(['rating' => VatsimRating::S3->value]);
         $position = Position::factory()->create([
             'area_id' => Area::factory()->create()->id,
             'rating' => VatsimRating::S1->value,

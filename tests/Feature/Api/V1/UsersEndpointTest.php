@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Api\V1;
 
+use anlutro\LaravelSettings\Facade as Setting;
 use App\Models\ApiKey;
 use App\Models\Area;
 use App\Models\AtcActivity;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\CreatesVisitors;
 use Tests\TestCase;
 
 /**
@@ -17,6 +19,7 @@ use Tests\TestCase;
  */
 class UsersEndpointTest extends TestCase
 {
+    use CreatesVisitors;
     use RefreshDatabase;
 
     private function token(): string
@@ -103,8 +106,8 @@ class UsersEndpointTest extends TestCase
     public function test_only_atc_active_accepts_boolean_spellings(string $value, bool $filters): void
     {
         $area = Area::factory()->create();
-        $active = User::factory()->create();
-        $inactive = User::factory()->create();
+        $active = User::factory()->member()->create();
+        $inactive = User::factory()->member()->create();
 
         foreach ([[$active, true], [$inactive, false]] as [$user, $isActive]) {
             AtcActivity::create(['user_id' => $user->id, 'area_id' => $area->id, 'atc_active' => $isActive, 'hours' => 20]);
@@ -143,5 +146,39 @@ class UsersEndpointTest extends TestCase
             $this->withToken($token)->getJson("/api/users?{$query}")->json(),
             $this->withToken($token)->getJson("/api/v1/users?{$query}")->json(),
         );
+    }
+
+    public function test_activity_only_counts_where_it_counts(): void
+    {
+        Setting::set('atcActivityBasedOnTotalHours', false);
+        $area = Area::factory()->create(['name' => 'Alpha']);
+        $member = User::factory()->member()->create();
+        $departed = User::factory()->create(['division' => 'ZZZZ', 'subdivision' => null]);
+        $formerVisitor = $this->createVisitor($area, endorsementAttributes: ['revoked' => true]);
+
+        foreach ([$member, $departed, $formerVisitor] as $user) {
+            AtcActivity::create(['user_id' => $user->id, 'area_id' => $area->id, 'atc_active' => true, 'hours' => 20]);
+            $user->roleAssignments()->create(['role' => 'moderator', 'area_id' => $area->id]);
+        }
+
+        $token = $this->token();
+
+        $data = collect($this->withToken($token)
+            ->getJson('/api/v1/users?include[]=roles&include[]=activeAreas')
+            ->assertOk()
+            ->json('data'))->keyBy('id');
+
+        $this->assertTrue($data[$member->id]['atc_active']);
+        $this->assertTrue($data[$member->id]['atc_active_areas']['alpha']);
+        foreach ([$departed, $formerVisitor] as $user) {
+            $this->assertFalse($data[$user->id]['atc_active']);
+            $this->assertFalse($data[$user->id]['atc_active_areas']['alpha']);
+        }
+
+        $activeIds = $this->withToken($token)
+            ->getJson('/api/v1/users?include[]=roles&onlyAtcActive=1')
+            ->json('data.*.id');
+
+        $this->assertEquals([$member->id], $activeIds);
     }
 }
