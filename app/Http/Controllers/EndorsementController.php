@@ -15,11 +15,14 @@ use App\Notifications\EndorsementCreatedNotification;
 use App\Notifications\EndorsementModifiedNotification;
 use App\Notifications\EndorsementRevokedNotification;
 use App\Services\ActivityLogService;
+use App\Services\AtcActivityService;
 use App\Services\DivisionApi\DivisionApiError;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class EndorsementController extends Controller
 {
@@ -103,10 +106,8 @@ class EndorsementController extends Controller
 
     /**
      * Store a newly created resource in storage.
-     *
-     * @return Response
      */
-    public function store(Request $request)
+    public function store(Request $request, AtcActivityService $atcActivityService): RedirectResponse
     {
         // Get the type before we fully validate
         $typeValidation = $request->only(['endorsementType']);
@@ -278,12 +279,18 @@ class EndorsementController extends Controller
                 return back()->withInput()->withErrors($user->name . ' has already an ' . $endorsementType . ' endorsement. Revoke it first, to create a new one.');
             }
 
-            // All clear, create endorsement
-            $endorsement = $this->createEndorsementModel($endorsementType, $user);
+            // All clear, create the endorsement and start the Visitor grace period in its areas, or neither
+            $endorsement = DB::transaction(function () use ($endorsementType, $user, $data, $atcActivityService): Endorsement {
+                $endorsement = $this->createEndorsementModel($endorsementType, $user);
 
-            // Attach ratings and areas
-            $endorsement->areas()->saveMany(Area::find($data['areas']));
-            $endorsement->ratings()->save(Rating::find($data['ratingGRP']));
+                // Attach ratings and areas
+                $endorsement->areas()->saveMany(Area::find($data['areas']));
+                $endorsement->ratings()->save(Rating::find($data['ratingGRP']));
+
+                $atcActivityService->grantVisitorGracePeriod($user->load('visitingEndorsements.areas'), $endorsement->areas);
+
+                return $endorsement;
+            });
 
             ActivityLogService::warning(LogName::Endorsement, 'Created ' . $endorsementType . ' endorsement ' .
             ' ― User: ' . $endorsement->user_id .
