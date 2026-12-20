@@ -76,7 +76,7 @@ class AtcActivityService
         $counted = $this->countedActivity($user);
         $active = $counted->filter(fn (AtcActivity $activity): bool => $activity->atc_active);
 
-        if (Setting::get('atcActivityBasedOnTotalHours')) {
+        if ($this->basedOnTotalHours()) {
             return $active->isNotEmpty() && $this->meetsTotalHours($counted);
         }
 
@@ -168,7 +168,7 @@ class AtcActivityService
      */
     public function whereAtcActive(Builder $users, ?Area $area = null): Builder
     {
-        $totalHours = (bool) Setting::get('atcActivityBasedOnTotalHours');
+        $totalHours = $this->basedOnTotalHours();
 
         return $users->where(function (Builder $query) use ($area, $totalHours): void {
             if ($area !== null) {
@@ -184,7 +184,7 @@ class AtcActivityService
 
                 $query->where(function (Builder $query) use ($countedHours): void {
                     // "? + 0" makes the database compare numbers: settings come back as strings, and SQLite ranks any number below any string
-                    $query->whereRaw('(' . $countedHours->toSql() . ') >= ? + 0', [...$countedHours->getBindings(), Setting::get('atcActivityRequirement', 10)])
+                    $query->whereRaw('(' . $countedHours->toSql() . ') >= ? + 0', [...$countedHours->getBindings(), $this->hoursRequirement()])
                         ->orWhereHas('atcActivity', fn (Builder $activity): Builder => $this->whereCounted($activity)->inGracePeriod());
                 });
             }
@@ -216,7 +216,7 @@ class AtcActivityService
      */
     private function meetsTotalHours(Collection $counted): bool
     {
-        return $counted->sum('hours') >= Setting::get('atcActivityRequirement', 10)
+        return $counted->sum('hours') >= $this->hoursRequirement()
             || $counted->contains(fn (AtcActivity $activity): bool => $activity->isInGracePeriod());
     }
 
@@ -237,17 +237,14 @@ class AtcActivityService
     }
 
     /**
-     * Controllers rated S1 or above with an active AtcActivity row.
+     * Controllers rated S1 or above with an active AtcActivity row that counts.
      *
      * @param  array<int, int>  $userIds  limit to these users; empty means all
      * @return Collection<int, User>
      */
     public function activeControllers(array $userIds = []): Collection
     {
-        $query = User::where('rating', '>=', VatsimRating::S1->value)
-            ->whereHas('atcActivity', function (Builder $query): void {
-                $query->where('atc_active', true);
-            });
+        $query = $this->whereHasActiveCountedRow(User::where('rating', '>=', VatsimRating::S1->value));
 
         if (! empty($userIds)) {
             $query->whereIn('id', $userIds);
@@ -257,8 +254,70 @@ class AtcActivityService
     }
 
     /**
-     * Controllers rated S1 or above in the owning (sub)division, whose hours
-     * the hours sync updates.
+     * The user's rows the inactivity check deactivates: active rows that
+     * count whose hours and grace period have lapsed.
+     *
+     * In total-hours mode that is every active row that counts, once the
+     * hours across those rows fall short and none of them is in grace. In
+     * per-area mode it is each active row that counts with too few hours of
+     * its own and no grace. Rows that do not count are left alone.
+     *
+     * @return Collection<int, AtcActivity>
+     */
+    public function lapsedActivity(User $user): Collection
+    {
+        $counted = $this->countedActivity($user);
+        $requirement = $this->hoursRequirement();
+
+        if ($this->basedOnTotalHours()) {
+            if ($this->meetsTotalHours($counted)) {
+                return new Collection;
+            }
+
+            return $counted->filter(fn (AtcActivity $activity): bool => $activity->atc_active)->values();
+        }
+
+        return $counted
+            ->filter(fn (AtcActivity $activity): bool => $activity->atc_active && $activity->hours < $requirement && ! $activity->isInGracePeriod())
+            ->values();
+    }
+
+    /**
+     * Turn inactive rows back on once their hours meet the requirement again.
+     *
+     * In total-hours mode the counted rows of a user whose hours across
+     * those rows meet it. In per-area mode each counted row with enough hours
+     * of its own. Rows that do not count stay off. Using the same hours as
+     * lapsedActivity() keeps the two from undoing each other every night.
+     *
+     * @return int The number of users (total-hours mode) or rows reactivated.
+     */
+    public function reactivateQualifyingActivity(): int
+    {
+        $requirement = $this->hoursRequirement();
+
+        if ($this->basedOnTotalHours()) {
+            $qualifyingActivity = User::with(['atcActivity', 'visitingEndorsements.areas'])
+                ->whereHas('atcActivity', fn (Builder $query): Builder => $query->where('atc_active', false))
+                ->get()
+                ->map(fn (User $user): Collection => $this->countedActivity($user))
+                ->filter(fn (Collection $counted): bool => $counted->sum('hours') >= $requirement);
+
+            AtcActivity::whereIn('id', $qualifyingActivity->flatMap(fn (Collection $counted): array => $counted->modelKeys()))
+                ->update(['atc_active' => true]);
+
+            return $qualifyingActivity->count();
+        }
+
+        return $this->whereCounted(AtcActivity::query())
+            ->where('atc_active', false)
+            ->where('hours', '>=', $requirement)
+            ->update(['atc_active' => true]);
+    }
+
+    /**
+     * Controllers rated S1 or above in the division, whose hours the hours
+     * sync updates.
      *
      * @param  bool  $includeInactive  also include controllers with no active row
      * @param  array<int, int>  $userIds  limit to these users; empty means all
@@ -266,8 +325,7 @@ class AtcActivityService
      */
     public function associatedControllers(bool $includeInactive = false, array $userIds = []): Collection
     {
-        $query = User::where('rating', '>=', VatsimRating::S1->value)
-            ->where(config('app.mode'), config('app.owner_code'));
+        $query = User::where('rating', '>=', VatsimRating::S1->value)->inDivision();
 
         if (! empty($userIds)) {
             $query->whereIn('id', $userIds);
@@ -310,5 +368,23 @@ class AtcActivityService
         }
 
         return $query->get();
+    }
+
+    /**
+     * Whether activity is judged on total hours rather than per area. The
+     * default matches the seeded setting.
+     */
+    private function basedOnTotalHours(): bool
+    {
+        return (bool) Setting::get('atcActivityBasedOnTotalHours', true);
+    }
+
+    /**
+     * The hours needed to be or become active. The default matches the
+     * seeded setting.
+     */
+    private function hoursRequirement(): float
+    {
+        return (float) Setting::get('atcActivityRequirement', 10);
     }
 }

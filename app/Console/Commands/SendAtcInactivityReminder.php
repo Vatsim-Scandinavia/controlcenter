@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use anlutro\LaravelSettings\Facade as Setting;
 use App\Models\AtcActivity;
 use App\Notifications\AtcSoonInactiveNotification;
+use App\Services\AtcActivityService;
 use Illuminate\Console\Command;
 
 class SendAtcInactivityReminder extends Command
@@ -26,7 +27,7 @@ class SendAtcInactivityReminder extends Command
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(AtcActivityService $atcActivityService): void
     {
         if (Setting::get('atcActivityInactivityReminder') == 0) {
             $this->info('ATC inactivity reminder is disabled.');
@@ -34,7 +35,7 @@ class SendAtcInactivityReminder extends Command
             return;
         }
 
-        $atcActivities = AtcActivity::where(function ($query) {
+        $atcActivities = $atcActivityService->whereCounted(AtcActivity::query())->where(function ($query) {
             // Don't send reminders if the user has been warned in the last 30 days
             $query->whereNull('last_inactivity_warning')
                 ->orWhere('last_inactivity_warning', '<', now()->subDays(30));
