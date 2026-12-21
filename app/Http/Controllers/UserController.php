@@ -14,6 +14,7 @@ use App\Models\TrainingReport;
 use App\Models\User;
 use App\Models\VisitingEndorsement;
 use App\Services\AtcActivityService;
+use App\Services\Sql\Sql;
 use App\Services\StatisticsService;
 use Carbon\Carbon;
 use GuzzleHttp\Client;
@@ -25,7 +26,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\View\View;
 
@@ -214,33 +214,32 @@ class UserController extends Controller
         $query = $request->get('query');
 
         if (strlen($query) >= 2) {
+            $pattern = '%' . $query . '%';
             $data = User::query()
                 ->select(['id', 'first_name', 'last_name'])
-                ->where(DB::raw('LOWER(id)'), 'like', '%' . strtolower($query) . '%')
-                ->orWhere(DB::raw('LOWER(CONCAT(first_name, " ", last_name))'), 'like', '%' . strtolower($query) . '%')
+                ->whereRaw(Sql::ilike('id'), [$pattern])
+                ->orWhereRaw(Sql::ilike(['first_name', 'last_name']), [$pattern])
                 ->orderByDesc('last_login')
                 ->get();
 
-            if ($data->count() <= 0) {
-                return;
-            }
+            if ($data->count() > 0) {
+                $authUser = Auth::user();
 
-            $authUser = Auth::user();
+                $count = 0;
+                foreach ($data as $user) {
+                    if ($count >= 10) {
+                        break;
+                    }
 
-            $count = 0;
-            foreach ($data as $user) {
-                if ($count >= 10) {
-                    break;
-                }
-
-                if ($authUser->can('view', $user)) {
-                    $output[] = ['id' => $user->id, 'name' => $user->name];
-                    $count++;
+                    if ($authUser->can('view', $user)) {
+                        $output[] = ['id' => $user->id, 'name' => $user->name];
+                        $count++;
+                    }
                 }
             }
-
-            return json_encode($output);
         }
+
+        return response()->json($output);
     }
 
     /**
