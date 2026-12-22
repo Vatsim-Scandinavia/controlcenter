@@ -99,7 +99,7 @@
         // Start search when typing in search bar with a 200ms delay
         var timer = null
         document.querySelectorAll('.user-search').forEach((input) => {
-            input.addEventListener('keyup', function(){
+            input.addEventListener('input', function(){
                 showSpinner(true)
                 clearTimeout(timer);
                 timer = setTimeout(fetch_users, 200, this.value)
@@ -109,7 +109,7 @@
         // When pressing enter on desktop, redirect directly to inputed userID if it's a number
         var userSearchFormDesktop = document.querySelector('#user-search-form-desktop')
         if(userSearchFormDesktop){
-            userSearchFormDesktop.addEventListener('submit', function(e){ 
+            userSearchFormDesktop.addEventListener('submit', function(e){
                 e.preventDefault();
 
                 var query = parseInt(document.querySelector('.user-search').value);
@@ -124,7 +124,7 @@
         var userSearchFormMobile = document.querySelector('#user-search-form-mobile')
         if(userSearchFormMobile){
             userSearchFormMobile.addEventListener('submit', function(e){
-                e.preventDefault() 
+                e.preventDefault()
 
                 var query = null
                 document.querySelectorAll('.user-search').forEach((el) => {
@@ -132,12 +132,12 @@
                 });
 
                 showSpinner(true)
-        
+
                 clearTimeout(timer);
                 timer = setTimeout(fetch_users, 200, query, true)
             });
         }
-        
+
 
         // Close search results when clicking outside of it
         document.addEventListener("click", function(event) {
