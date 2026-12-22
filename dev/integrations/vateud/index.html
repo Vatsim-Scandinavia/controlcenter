@@ -2124,16 +2124,16 @@
 <h2 id="synchronization-logic">Synchronization Logic<a class="headerlink" href="#synchronization-logic" title="Permanent link">&para;</a></h2>
 <p>The integration performs automatic synchronization to ensure the VATEUD roster matches your local Control Center database. It is important to understand when and why data is added or removed.</p>
 <h3 id="roster-sync">Roster Sync<a class="headerlink" href="#roster-sync" title="Permanent link">&para;</a></h3>
-<p>This job ensures the list of controllers on the VATEUD roster matches your <strong>Active</strong> members.</p>
+<p>This job ensures the list of controllers on the VATEUD roster matches your <strong>Active</strong> controllers, rated <abbr title="Developing Controller (FIR-dependent, RMP, DEL, and GND)">S1</abbr> or above.</p>
 <ul>
 <li><strong>Adds</strong>:<ul>
-<li><strong>Active Home Members</strong>: Users with <code>atc_active = true</code>.</li>
-<li><strong>Visiting Members</strong>: Users with a valid, non-expired <code>VISITING</code> endorsement.</li>
+<li><strong>Active Members</strong>: Members who are <a href="../../activity/">active</a>.</li>
+<li><strong>Active Visitors</strong>: Visitors who are <a href="../../activity/">active</a> in an area their Visiting endorsement covers.</li>
 </ul>
 </li>
 <li><strong>Removes</strong>:<ul>
-<li><strong>Inactive Members</strong>: Home members who have failed to meet activity requirements (<code>atc_active = false</code>).</li>
-<li><strong>Expired Visitors</strong>: Visiting members whose endorsement has expired or been revoked.</li>
+<li><strong>Inactive Members and Visitors</strong>: Controllers who have failed to meet activity requirements.</li>
+<li><strong>Expired Visitors</strong>: Visitors whose endorsement has expired or been revoked.</li>
 <li><strong>Transfers</strong>: Members who have left the subdivision.</li>
 </ul>
 </li>
@@ -2151,7 +2151,7 @@ The 30 day window covers that delay. A member who is upgraded and then suspended
 <h3 id="endorsement-sync">Endorsement Sync<a class="headerlink" href="#endorsement-sync" title="Permanent link">&para;</a></h3>
 <p>This job manages <em>Tier 1</em> (T1) and <em>Tier 2</em> (T2) facility endorsements.</p>
 <ul>
-<li><strong>Syncs</strong>: Only checks endorsements for users who are currently <strong>Active</strong> or valid <strong>Visitors</strong>.</li>
+<li><strong>Syncs</strong>: Only checks endorsements for users who are currently <strong>Active</strong> in the rating's area, Members and Visitors alike.</li>
 <li><strong>Removes</strong>: Endorsements are removed from the VATEUD API if:<ul>
 <li>The user becomes <strong>Inactive</strong> (even if they still hold the endorsement locally).</li>
 <li>The endorsement is <strong>revoked</strong> or <strong>expired</strong> in Control Center.</li>
@@ -2195,7 +2195,7 @@ They'll be better off on the specific page in question.
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 17, 2026 00:05:13 UTC">December 17, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 17, 2026 00:04:35 UTC">December 17, 2026</span>
   </span>
 
     
@@ -2205,7 +2205,7 @@ They'll be better off on the specific page in question.
     <span class="md-icon" title="Created">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M14.47 15.08 11 13V7h1.5v5.25l3.08 1.83c-.41.28-.79.62-1.11 1m-1.39 4.84c-.36.05-.71.08-1.08.08-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8c0 .37-.03.72-.08 1.08.69.1 1.33.32 1.92.64.1-.56.16-1.13.16-1.72 0-5.5-4.5-10-10-10S2 6.5 2 12s4.47 10 10 10c.59 0 1.16-.06 1.72-.16-.32-.59-.54-1.23-.64-1.92M18 15v3h-3v2h3v3h2v-3h3v-2h-3v-3z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 17, 2026 00:05:13 UTC">December 17, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 17, 2026 00:04:35 UTC">December 17, 2026</span>
   </span>
 
     
