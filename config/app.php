@@ -47,7 +47,7 @@ return [
     |
     */
     /* x-release-please-start-version */
-    'version' => '7.4.3',
+    'version' => '7.5.0',
     /* x-release-please-end */
 
     /*

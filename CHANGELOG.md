@@ -3,6 +3,23 @@
 > [!IMPORTANT]
 > Before upgrading, read the [Upgrading guide](https://docs.vatsca.org/controlcenter/latest/upgrade/) for the manual steps and breaking changes that apply to your version.
 
+## [7.5.0](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.4.3...v7.5.0) (2026-12-22)
+
+
+### Features
+
+* **activity:** count activity only in areas where it counts ([#1798](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1798)) ([d9eb6cb](https://github.com/Vatsim-Scandinavia/controlcenter/commit/d9eb6cb4102be5260af940cc4a16894b9071e2ca))
+* **activity:** give Visitors activity in their endorsed areas ([#1802](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1802)) ([374ee31](https://github.com/Vatsim-Scandinavia/controlcenter/commit/374ee31977ac5cb56b94f58818361b3aa9e62f7f))
+* **activity:** require Visitors to be ATC active to control and book ([c034a66](https://github.com/Vatsim-Scandinavia/controlcenter/commit/c034a660b408bacaf3fa37cb4d90d63867236ca4))
+* **division-api:** sync only Visitors who are ATC active ([a82e7b8](https://github.com/Vatsim-Scandinavia/controlcenter/commit/a82e7b8d40eb5abd73bcae203b083d52f23b2732))
+* **feedback:** only accept controllers allowed to control online ([9656aeb](https://github.com/Vatsim-Scandinavia/controlcenter/commit/9656aeb9aeb9ae9e92460412824894b64b4b947a))
+
+
+### Bug Fixes
+
+* **activity:** judge only counted activity in the nightly jobs ([#1801](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1801)) ([299b234](https://github.com/Vatsim-Scandinavia/controlcenter/commit/299b23430dff6222e5f15ca4730c906f69486509))
+* **bookings:** offer positions only in areas where activity counts ([#1800](https://github.com/Vatsim-Scandinavia/controlcenter/issues/1800)) ([4ac05aa](https://github.com/Vatsim-Scandinavia/controlcenter/commit/4ac05aa0961d0cd433f44f79bb5a7bfd4f3871ed))
+
 ## [7.4.3](https://github.com/Vatsim-Scandinavia/controlcenter/compare/v7.4.2...v7.4.3) (2026-12-17)
 
 
