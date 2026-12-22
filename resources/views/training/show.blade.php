@@ -86,9 +86,10 @@
                     <dd class="separator pb-3">
                         @foreach($training->ratings as $rating)
                             <div>
-                                @if($rating->pivot->completed_at)
+                                @php($completedAt = $rating->pivot->partially_completed_at ?? $rating->pivot->completed_at)
+                                @if($completedAt && ($training->status->isClosed() || ! $outstandingRatings->contains($rating)))
                                     <i class="fas fa-check text-success"></i>&nbsp;{{ $rating->name }}
-                                    <span class="text-muted">({{ \Carbon\Carbon::parse($rating->pivot->completed_at)->toEuropeanDate() }})</span>
+                                    <span class="text-muted">({{ \Carbon\Carbon::parse($completedAt)->toEuropeanDate() }})</span>
                                 @else
                                     {{ $rating->name }}
                                 @endif
@@ -155,7 +156,7 @@
                                     <i class="fas fa-check me-1"></i>Complete training
                                 </button>
                                 <div class="dropdown-menu" aria-labelledby="completionMenuButton">
-                                    @if($canCompletePartially)
+                                    @if($completableParts->isNotEmpty())
                                         <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#completePartialTraining">
                                             <i class="fas fa-list-check me-1"></i>Complete partial training
                                         </button>
@@ -730,8 +731,8 @@
 
 @if($showCompletionControl)
     @can('update', $training)
-        @if($canCompletePartially)
-            @include('training.parts.completepartmodal', ['training' => $training, 'completablePart' => $completablePart, 'otherOutstandingRatings' => $otherOutstandingRatings, 'upgradeRequestedForPart' => $upgradeRequestedForPart])
+        @if($completableParts->isNotEmpty())
+            @include('training.parts.completepartmodal')
         @endif
         @include('training.parts.completetrainingmodal', ['training' => $training, 'outstandingRatings' => $outstandingRatings, 'outstandingEndorsementRatings' => $outstandingEndorsementRatings])
     @endcan
