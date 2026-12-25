@@ -313,6 +313,11 @@ class VATEUD implements DivisionApiContract
                 ]);
             }
         }
+
+        // Callers read a missing response as success, so report the lookup miss as a failed one.
+        return new Response(new GuzzleResponse(404, ['Content-Type' => 'application/json'], json_encode([
+            'message' => 'No theory exam is available for ' . $rating->name . '.',
+        ])));
     }
 
     /**
