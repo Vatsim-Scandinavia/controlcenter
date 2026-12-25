@@ -117,4 +117,19 @@ class SendTrainingInterestNotificationsTest extends TestCase
         $this->assertSame(TrainingStatus::CLOSED_BY_SYSTEM, $this->training->fresh()->status);
         Notification::assertSentTo($this->user, TrainingClosedNotification::class);
     }
+
+    #[Test]
+    public function follows_up_on_the_most_recent_interest_request(): void
+    {
+        TrainingInterest::factory()->for($this->training)->create([
+            'deadline' => Carbon::parse('2026-10-20 12:00:24'),
+            'created_at' => Carbon::parse('2026-10-06 12:00:24'),
+            'updated_at' => Carbon::parse('2026-10-06 12:00:24'),
+        ]);
+
+        $this->runAt('2026-11-28 12:00:05');
+
+        $this->assertSame(TrainingStatus::IN_QUEUE, $this->training->fresh()->status);
+        $this->assertSame(1, $this->remindersSent());
+    }
 }

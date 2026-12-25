@@ -46,7 +46,7 @@ class FeedbackController extends Controller
 
         $data = $request->validated();
 
-        $position = isset($data['position']) ? Position::where('callsign', $data['position'])->get()->first() : null;
+        $position = isset($data['position']) ? Position::where('callsign', $data['position'])->first() : null;
         $controller = isset($data['controller']) ? User::find($data['controller']) : null;
         $feedback = $data['feedback'];
 

@@ -144,7 +144,7 @@ class BookingController extends Controller
             ], 400);
         }
 
-        if (! Booking::whereBetween('time_start', [$booking->time_start, $booking->time_end])
+        if (Booking::whereBetween('time_start', [$booking->time_start, $booking->time_end])
             ->where('time_end', '!=', $booking->time_start)
             ->where('time_start', '!=', $booking->time_end)
             ->where('position_id', $booking->position_id)
@@ -154,7 +154,7 @@ class BookingController extends Controller
             ->where('time_start', '!=', $booking->time_end)
             ->where('position_id', $booking->position_id)
             ->where('deleted', false)
-            ->get()->isEmpty()) {
+            ->exists()) {
             return response()->json([
                 'message' => 'Booking overlaps with existing booking',
             ], 400);
@@ -341,7 +341,7 @@ class BookingController extends Controller
             ], 400);
         }
 
-        if (! Booking::whereBetween('time_start', [$booking->time_start, $booking->time_end])
+        if (Booking::whereBetween('time_start', [$booking->time_start, $booking->time_end])
             ->where('time_end', '!=', $booking->time_start)
             ->where('time_start', '!=', $booking->time_end)
             ->where('position_id', $booking->position_id)
@@ -353,7 +353,7 @@ class BookingController extends Controller
             ->where('position_id', $booking->position_id)
             ->where('deleted', false)
             ->where('id', '!=', $booking->id)
-            ->get()->isEmpty()) {
+            ->exists()) {
             return response()->json([
                 'message' => 'The position is already booked for that time!',
             ], 400);

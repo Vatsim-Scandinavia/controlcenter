@@ -48,7 +48,7 @@ class SendTrainingInterestNotifications extends Command
         $trainings = Training::where([['status', '>=', TrainingStatus::IN_QUEUE], ['status', '<=', TrainingStatus::PRE_TRAINING], ['created_at', '<=', Carbon::now()->subDays(30)]])->get();
 
         foreach ($trainings as $training) {
-            $lastInterestRequest = TrainingInterest::where('training_id', $training->id)->orderBy('created_at')->get()->last();
+            $lastInterestRequest = TrainingInterest::where('training_id', $training->id)->latest()->latest('id')->first();
 
             if ($lastInterestRequest == null) {
                 // A notification has NOT been sent previously
