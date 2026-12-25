@@ -216,7 +216,7 @@ class EndorsementController extends Controller
             }
 
             // Add positions
-            $endorsement->positions()->save(Position::where('callsign', $data['position'])->get()->first());
+            $endorsement->positions()->save(Position::where('callsign', $data['position'])->first());
 
             ActivityLogService::warning(LogName::Endorsement, 'Created SOLO endorsement ' .
             ' ― User: ' . $endorsement->user_id .

@@ -6,14 +6,17 @@ use App\Contracts\DivisionApiContract;
 use App\Helpers\VatsimRating;
 use App\Models\Endorsement;
 use App\Models\Rating;
+use App\Models\Task;
 use App\Models\Training;
 use App\Models\User;
 use App\Services\DivisionApi\Adapters\VATEUD;
 use App\Services\DivisionApi\DivisionApiError;
 use App\Services\TrainingService;
+use App\Tasks\Types\TheoreticalExam;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -111,6 +114,42 @@ class VATEUDAdapterTest extends TestCase
         $this->assertNotNull($result);
         Http::assertSent(fn ($request) => str_contains($request->url(), 'exams/assign')
             && $request['exam_id'] === 42);
+    }
+
+    #[Test]
+    public function a_theory_exam_that_does_not_exist_is_not_reported_as_granted(): void
+    {
+        Notification::fake();
+        Http::fake([
+            '*exams' => Http::response(['data' => [
+                ['id' => 99, 'flag_exam_type' => VatsimRating::S3->value - 1],
+            ]], 200),
+        ]);
+        $this->app->bind(DivisionApiContract::class, fn () => new VATEUD());
+
+        $student = User::factory()->create();
+        $assignee = User::factory()->create();
+        $training = Training::factory()->create(['user_id' => $student->id]);
+        $rating = Rating::factory()->create(['vatsim_rating' => VatsimRating::S2->value]);
+        $training->ratings()->attach($rating->id);
+        $task = Task::create([
+            'type' => TheoreticalExam::class,
+            'subject_user_id' => $student->id,
+            'subject_training_id' => $training->id,
+            'subject_training_rating_id' => $rating->id,
+            'assignee_user_id' => $assignee->id,
+            'creator_user_id' => $assignee->id,
+            'created_at' => now(),
+        ]);
+        $this->actingAs($assignee);
+
+        $error = $task->type()->complete($task);
+
+        $this->assertNotNull($error);
+        $this->assertStringContainsString('No theory exam is available for ' . $rating->name, $error);
+        $this->assertDatabaseMissing('training_activity', ['training_id' => $training->id, 'comment' => 'Theoretical exam access granted.']);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'exams/assign'));
+        Notification::assertNothingSent();
     }
 
     #[Test]

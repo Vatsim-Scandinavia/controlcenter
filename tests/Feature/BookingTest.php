@@ -656,6 +656,34 @@ class BookingTest extends TestCase
     }
 
     #[Test]
+    public function api_update_rejects_overlaps_with_other_bookings_only(): void
+    {
+        $position = Position::factory()->create([
+            'area_id' => Area::factory()->create()->id,
+            'rating' => VatsimRating::S1->value,
+        ]);
+        $controller = User::factory()->create(['rating' => VatsimRating::S3->value]);
+        $date = Carbon::tomorrow();
+        [$booking] = collect([10, 14])->map(fn (int $hour) => Booking::factory()->create([
+            'user_id' => $controller->id,
+            'position_id' => $position->id,
+            'callsign' => $position->callsign,
+            'time_start' => $date->copy()->addHours($hour),
+            'time_end' => $date->copy()->addHours($hour + 2),
+        ]));
+        $update = fn (string $endAt) => $this->withoutMiddleware(ApiToken::class)->patchJson(route('api.booking.update', $booking), [
+            'cid' => $controller->id,
+            'date' => $date->format('d/m/Y'),
+            'start_at' => '10:00',
+            'end_at' => $endAt,
+            'position' => $position->callsign,
+        ]);
+
+        $update('15:00')->assertStatus(400);
+        $update('13:00')->assertSuccessful();
+    }
+
+    #[Test]
     public function api_index_returns_booking_times_in_the_stored_format(): void
     {
         $position = Position::factory()->create(['area_id' => Area::factory()->create()->id]);

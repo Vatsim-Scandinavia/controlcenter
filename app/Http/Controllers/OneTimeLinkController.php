@@ -56,7 +56,7 @@ class OneTimeLinkController extends Controller
      */
     public function redirect(Request $request, string $key)
     {
-        $link = OneTimeLink::where('key', $key)->get()->first();
+        $link = OneTimeLink::where('key', $key)->first();
 
         // We can't find a link that matches the key provided
         if ($link == null) {

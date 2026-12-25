@@ -349,7 +349,7 @@ class TrainingController extends Controller
         $activities = $training->activities->sortBy([['created_at', 'desc'], ['id', 'desc']]);
 
         $trainingInterests = TrainingInterest::where('training_id', $training->id)->orderBy('created_at', 'DESC')->get();
-        $activeTrainingInterest = TrainingInterest::where('training_id', $training->id)->where('expired', false)->get()->count();
+        $activeTrainingInterest = TrainingInterest::where('training_id', $training->id)->where('expired', false)->count();
 
         $relatedTasks = $training->tasks->sortByDesc('created_at');
         $trainingSessions = $training->bookedSessions();
@@ -731,7 +731,7 @@ class TrainingController extends Controller
             return abort(403);
         }
 
-        $interest = TrainingInterest::where('training_id', $training->id)->where('key', $key)->orderBy('created_at')->get()->last();
+        $interest = TrainingInterest::where('training_id', $training->id)->where('key', $key)->latest()->latest('id')->first();
 
         if (isset($interest)) {
             // Check if already confirmed
@@ -792,7 +792,7 @@ class TrainingController extends Controller
         // Ratings applicable to area of request
         $areaRatings = Rating::whereHas('areas', function ($query) use ($areaId) {
             $query->where('area_id', $areaId);
-        })->whereNull('vatsim_rating')->get()->pluck('name');
+        })->whereNull('vatsim_rating')->pluck('name');
 
         // Ratings which user has today and needs to be refresh
         $userRatings = User::find($userId)->endorsements->where('type', 'FACILITY')->where('expired', false)->where('revoked', false)->map(function ($endorsement) {
