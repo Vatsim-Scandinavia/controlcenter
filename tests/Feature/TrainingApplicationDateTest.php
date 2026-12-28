@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 use Tests\TestCase;
 
 class TrainingApplicationDateTest extends TestCase
@@ -116,6 +117,17 @@ class TrainingApplicationDateTest extends TestCase
         $admin = User::factory()->create();
         $admin->roleAssignments()->create(['role' => 'admin', 'area_id' => null]);
         $this->actingAs($admin)->get(route('reports.activities'))->assertOk()->assertSeeTextInOrder($expected);
+    }
+
+    #[Test]
+    public function the_date_is_not_changed_when_the_timeline_entry_can_not_be_saved(): void
+    {
+        $training = $this->createTraining();
+        TrainingActivity::creating(fn () => throw new RuntimeException('Timeline unavailable'));
+
+        $this->submitEdit($training, ['application_date' => '10/03/2026'])->assertServerError();
+
+        $this->assertSame('2026-06-01 09:30:00', $training->fresh()->created_at->toDateTimeString());
     }
 
     #[Test]

@@ -36,6 +36,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
@@ -494,7 +495,18 @@ class TrainingController extends Controller
                 ->min($training->latestApplicationDate());
         }
 
-        $training->save();
+        // Save together with the timeline entries, so a change never goes unrecorded
+        DB::transaction(function () use ($training, $preChangeType, $preChangeApplicationDate, $applicationDateChanged) {
+            $training->save();
+
+            if ($preChangeType != $training->type) {
+                TrainingActivityController::create($training->id, 'TYPE', $training->type, $preChangeType, Auth::id());
+            }
+
+            if ($applicationDateChanged) {
+                TrainingActivityController::create($training->id, 'APPLICATION_DATE', $training->created_at->timestamp, $preChangeApplicationDate->timestamp, Auth::id());
+            }
+        });
 
         // Log the action
         ActivityLogService::warning(LogName::Training, 'Updated training request ' . $training->id .
@@ -506,14 +518,6 @@ class TrainingController extends Controller
         ($applicationDateChanged
             ? ' ― Old Application date: ' . $preChangeApplicationDate->toEuropeanDate() . ' ― New Application date: ' . $training->created_at->toEuropeanDate()
             : ''));
-
-        if ($preChangeType != $training->type) {
-            TrainingActivityController::create($training->id, 'TYPE', $training->type, $preChangeType, Auth::id());
-        }
-
-        if ($applicationDateChanged) {
-            TrainingActivityController::create($training->id, 'APPLICATION_DATE', $training->created_at->timestamp, $preChangeApplicationDate->timestamp, Auth::id());
-        }
 
         return redirect($training->path())->withSuccess('Training successfully updated');
     }

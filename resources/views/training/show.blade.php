@@ -389,7 +389,7 @@
                             {{ $training->created_at->toEuropeanDateTime() }}
                         </div>
                         <p>
-                            Training created
+                            Applied for training
                         </p>
                     </li>
                 </ul>
