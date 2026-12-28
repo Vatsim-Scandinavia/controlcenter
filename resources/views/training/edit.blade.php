@@ -34,6 +34,15 @@
                         @enderror
                     </div>
                     
+                    <div class="mb-3">
+                        <label class="form-label" for="applicationDate">Application date</label>
+                        <input id="applicationDate" class="datepicker form-control @error('application_date') is-invalid @enderror" type="text" name="application_date" value="{{ old('application_date', $training->created_at->toEuropeanDate()) }}" required>
+                        <small class="form-text">Decides the student's place in the queue.</small>
+                        @error('application_date')
+                            <span class="text-danger d-block">{{ $errors->first('application_date') }}</span>
+                        @enderror
+                    </div>
+
                     <div class="mb-3 form-check">
                         <input value="true" type="checkbox" class="form-check-input" id="englishOnly" name="englishOnly" {{ $training->english_only_training ? 'checked' : '' }}>
                         <label class="form-check-label" for="englishOnly">English only training</label>
@@ -63,4 +72,14 @@
     </div>
 </div>
 
+@endsection
+
+@section('js')
+<!-- Flatpickr -->
+@vite(['resources/js/flatpickr.js', 'resources/sass/flatpickr.scss'])
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        document.querySelector('.datepicker').flatpickr({ disableMobile: true, maxDate: "{{ $training->latestApplicationDate()->toDateString() }}", dateFormat: "d/m/Y", locale: { firstDayOfWeek: 1 } });
+    });
+</script>
 @endsection

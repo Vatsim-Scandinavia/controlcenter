@@ -438,11 +438,12 @@ class TrainingController extends Controller
     public function updateRequest(Training $training)
     {
         $this->authorize('update', $training);
-        $attributes = $this->validateUpdateEdit();
+        $attributes = $this->validateUpdateEdit($training);
 
         // Lets remeber what it was before for showing the change in logs
         $preChangeRatings = $training->ratings;
         $preChangeType = $training->type;
+        $preChangeApplicationDate = $training->created_at;
 
         // If it's a refresh training, validate the requested endorsements
         if ($attributes['type'] == 2 || $attributes['type'] == 5) {
@@ -483,6 +484,16 @@ class TrainingController extends Controller
         $training->type = $attributes['type'];
         $training->english_only_training = array_key_exists('englishOnly', $attributes);
 
+        $applicationDateChanged = isset($attributes['application_date'])
+            && $attributes['application_date'] !== $preChangeApplicationDate->toEuropeanDate();
+
+        if ($applicationDateChanged) {
+            // Only the day is editable, so keep the time of day unless that would pass the latest allowed moment
+            $training->created_at = $preChangeApplicationDate->copy()
+                ->setDateFrom(Carbon::createFromFormat('d/m/Y', $attributes['application_date']))
+                ->min($training->latestApplicationDate());
+        }
+
         $training->save();
 
         // Log the action
@@ -491,10 +502,17 @@ class TrainingController extends Controller
         ' ― New Ratings: ' . $ratings->pluck('name') .
         ' ― Old Training type: ' . TrainingController::$types[$preChangeType]['text'] .
         ' ― New Training type: ' . TrainingController::$types[$training->type]['text'] .
-        ' ― English only: ' . ($training->english_only_training ? 'true' : 'false'));
+        ' ― English only: ' . ($training->english_only_training ? 'true' : 'false') .
+        ($applicationDateChanged
+            ? ' ― Old Application date: ' . $preChangeApplicationDate->toEuropeanDate() . ' ― New Application date: ' . $training->created_at->toEuropeanDate()
+            : ''));
 
         if ($preChangeType != $training->type) {
             TrainingActivityController::create($training->id, 'TYPE', $training->type, $preChangeType, Auth::id());
+        }
+
+        if ($applicationDateChanged) {
+            TrainingActivityController::create($training->id, 'APPLICATION_DATE', $training->created_at->timestamp, $preChangeApplicationDate->timestamp, Auth::id());
         }
 
         return redirect($training->path())->withSuccess('Training successfully updated');
@@ -845,15 +863,27 @@ class TrainingController extends Controller
     }
 
     /**
+     * The application date is only bounded when it is changed, so trainings with
+     * inconsistent historic dates can still have their other fields edited.
+     *
      * @return mixed
      */
-    protected function validateUpdateEdit()
+    protected function validateUpdateEdit(Training $training)
     {
+        $applicationDateRules = ['bail', 'sometimes', 'required', 'date_format:d/m/Y'];
+
+        if (request('application_date') !== $training->created_at->toEuropeanDate()) {
+            $applicationDateRules[] = 'before_or_equal:' . $training->latestApplicationDate()->toEuropeanDate();
+        }
+
         return request()->validate([
+            'application_date' => $applicationDateRules,
             'type' => 'sometimes|required|integer',
             'englishOnly' => 'nullable',
             'ratings' => 'sometimes|required',
             'ratings.*' => 'integer|exists:ratings,id',
+        ], [
+            'application_date.before_or_equal' => 'The application date can not be in the future, or after the training was started or closed.',
         ]);
     }
 }

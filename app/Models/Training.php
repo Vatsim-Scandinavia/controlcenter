@@ -60,6 +60,14 @@ class Training extends Model
     }
 
     /**
+     * The latest moment the training can have been applied for: now, or when it was started or closed.
+     */
+    public function latestApplicationDate(): Carbon
+    {
+        return collect([now(), $this->started_at, $this->closed_at])->filter()->min();
+    }
+
+    /**
      * Update the status of the training, keeping the related timestamps consistent.
      *
      * @param  TrainingStatus  $newStatus  the new status to set

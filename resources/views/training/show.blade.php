@@ -277,6 +277,8 @@
                                         <i class="fas fa-list-check"></i>
                                     @elseif($activity->type == "COMMENT")
                                         <i class="fas fa-comment"></i>
+                                    @elseif($activity->type == 'APPLICATION_DATE')
+                                        <i class="fas fa-calendar"></i>
                                     @elseif($activity->type == 'PRETRAINING')
                                         <i class="fas fa-graduation-cap"></i>
                                     @endif
@@ -358,6 +360,9 @@
                                         @if($activity->created_at != $activity->updated_at)
                                             <span class="text-muted">(edited)</span>
                                         @endif
+                                    @elseif($activity->type == "APPLICATION_DATE")
+                                        Application date changed from <span class="badge text-bg-light">{{ \Carbon\Carbon::createFromTimestamp($activity->old_data)->toEuropeanDate() }}</span>
+                                        to <span class="badge text-bg-light">{{ \Carbon\Carbon::createFromTimestamp($activity->new_data)->toEuropeanDate() }}</span>
                                     @elseif($activity->type == "PRETRAINING")
                                         Pre-training marked as
                                         <span class="badge text-bg-light">

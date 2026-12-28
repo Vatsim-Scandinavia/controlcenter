@@ -53,6 +53,19 @@ Training staff and area moderators can do the same within their own area.
 Mentors cannot, even for a training they mentor.
 See [Roles and Permissions][permissions].
 
+### Correct the application date
+
+A request that staff open on a student's behalf gets the date it was entered, which can be later than the date the student applied.
+To correct it, open the training, select **Edit training** and change the **Application date**.
+The date cannot be in the future, or after the training was started or closed.
+
+Control Center uses the corrected date to order the queue, estimate waiting times and count requests in reports.
+The change is added to the training timeline, where the student can see it.
+
+!!! warning
+    If the corrected date is 30 or more days ago and the student has not yet been asked to confirm their interest, they are asked the next time the check runs.
+    The request is closed if they do not [confirm within two weeks](#minimum-activity-levels).
+
 ### Sign off part of a training
 
 A training can cover more than one rating, such as S1 + S2.
