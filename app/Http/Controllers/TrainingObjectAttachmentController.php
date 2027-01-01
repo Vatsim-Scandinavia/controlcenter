@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\File;
 use App\Models\TrainingObject;
 use App\Models\TrainingObjectAttachment;
+use App\Models\TrainingReport;
 use App\Rules\TrainingAttachmentType;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -69,8 +72,12 @@ class TrainingObjectAttachmentController extends Controller
     {
         $this->authorize('delete', $attachment);
 
-        Storage::delete($attachment->file->full_path);
         $attachment->delete();
+
+        // The same image can be used in several reports
+        if ($attachment->file->attachments()->doesntExist()) {
+            Storage::delete($attachment->file->full_path);
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Attachment successfully deleted']);
@@ -105,5 +112,20 @@ class TrainingObjectAttachmentController extends Controller
         }
 
         return $object->fresh()->attachments()->pluck('id')->toArray();
+    }
+
+    /**
+     * Attach the files the report text refers to, so everyone who can view the report can view them.
+     */
+    public static function attachInlineFiles(TrainingReport $report): void
+    {
+        preg_match_all('~/files/([0-9a-f]{40})~', $report->content . "\n" . $report->contentimprove, $matches);
+
+        File::whereIn('id', $matches[1])
+            ->whereNotIn('id', $report->attachments()->select('file_id'))
+            ->get()
+            // Never share a file that the user couldn't open themselves
+            ->filter(fn (File $file) => Auth::user()->can('view', $file))
+            ->each(fn (File $file) => $report->attachments()->create(['file_id' => $file->id, 'hidden' => false]));
     }
 }

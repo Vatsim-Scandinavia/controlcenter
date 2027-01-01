@@ -62,9 +62,9 @@
                     </div>
                 @endif
 
-                @if($report->attachments->count())
+                @if($report->listedAttachments->isNotEmpty())
                     <hr>
-                    @foreach($report->attachments as $attachment)
+                    @foreach($report->listedAttachments as $attachment)
                         <div>
                             <a href="{{ route('training.object.attachment.show', ['attachment' => $attachment]) }}" target="_blank">
                                 <i class="fa fa-file"></i><span class="ms-1">{{ $attachment->file->name }}</span>

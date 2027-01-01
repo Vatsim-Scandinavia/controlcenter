@@ -53,6 +53,20 @@ form {
     text-decoration: none;
 }
 
+// Images in training reports. The width chosen in the editor is stored at the end of the image URL.
+.markdown-content, .markdown-improve, .editor-preview {
+    img {
+        max-width: 100%;
+        height: auto;
+    }
+
+    @for $step from 2 through 20 {
+        img[src$="#w=#{$step * 5}"] {
+            width: $step * 5%;
+        }
+    }
+}
+
 #markdown-content ul li a, #markdown-improve ul li a {
     text-decoration: underline;
 }

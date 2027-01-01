@@ -52,6 +52,7 @@ class FileController extends Controller
         if ($request->expectsJson()) {
             return json_encode([
                 'file_id' => $id,
+                'url' => route('file.get', ['file' => $id], absolute: false),
                 'message' => 'File successfully uploaded',
             ]);
         }
@@ -87,7 +88,7 @@ class FileController extends Controller
     private function validateRequest()
     {
         return request()->validate([
-            'file' => 'required|file|mimes:pdf,xls,xlsx,doc,docx,txt,png,jpg,jpeg',
+            'file' => 'required|file|mimes:pdf,xls,xlsx,doc,docx,txt,png,jpg,jpeg|max:10240',
         ]);
     }
 

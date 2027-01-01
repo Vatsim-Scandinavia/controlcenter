@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\File;
+use App\Models\TrainingObjectAttachment;
 use App\Models\User;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
@@ -19,7 +20,7 @@ class FilePolicy
     {
         return $user->hasPermission('files.manage') ||
                 $user->is($file->owner) ||
-                ($file->trainingReportAttachment != null ? $user->can('view', $file->trainingReportAttachment) : false);
+                $file->attachments->contains(fn (TrainingObjectAttachment $attachment) => $user->can('view', $attachment));
     }
 
     /**

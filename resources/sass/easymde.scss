@@ -164,3 +164,50 @@
     background-color: var(--color-warning);
     color: #000;
 }
+
+// Images shown in the text of the training report editor
+.editor-image {
+    display: inline-block;
+    position: relative;
+    max-width: 100%;
+    min-width: 2rem;
+    margin-block: 4px;
+    vertical-align: bottom;
+
+    img {
+        display: block;
+        max-width: 100%;
+        cursor: grab;
+    }
+
+    &[style*="width"] img {
+        width: 100%;
+    }
+
+    &:hover,
+    &:focus-within,
+    &.selected {
+        outline: 2px solid var(--color-primary);
+    }
+}
+
+.editor-image-handle {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--bg-card);
+    border-radius: 50%;
+    background-color: var(--color-primary);
+    cursor: nwse-resize;
+    touch-action: none;
+}
+
+.editor-drop-before {
+    box-shadow: 0 -2px 0 var(--color-primary);
+}
+
+.editor-drop-after {
+    box-shadow: 0 2px 0 var(--color-primary);
+}
