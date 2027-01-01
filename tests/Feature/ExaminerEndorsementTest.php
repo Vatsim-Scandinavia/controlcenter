@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Facades\DivisionApi;
 use App\Helpers\VatsimRating;
 use App\Models\ActivityLog;
 use App\Models\Area;
@@ -10,7 +11,12 @@ use App\Models\ExaminerEndorsement;
 use App\Models\Rating;
 use App\Models\User;
 use App\Models\VisitingEndorsement;
+use GuzzleHttp\Psr7\Response as GuzzleResponse;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -228,6 +234,54 @@ class ExaminerEndorsementTest extends TestCase
     }
 
     #[Test]
+    public function a_refusal_from_the_division_api_leaves_no_endorsement_behind(): void
+    {
+        $user = User::factory()->create();
+        DivisionApi::shouldReceive('getName')->andReturn('VATEUD');
+        DivisionApi::shouldReceive('assignExaminer')->once()->andReturn(
+            new Response(new GuzzleResponse(422, ['Content-Type' => 'application/json'], json_encode(['message' => 'Not eligible.'])))
+        );
+
+        $this->actingAs($this->createDirector())
+            ->post(route('endorsements.store'), [
+                'endorsementType' => ExaminerEndorsement::TYPE,
+                'user' => $user->id,
+                'ratingGRP' => Rating::factory()->create()->id,
+                'areas' => [Area::factory()->create()->id],
+            ])
+            ->assertSessionHasErrors(['user' => 'Request failed due to error in VATEUD API: Not eligible.']);
+
+        $this->assertSame(0, ExaminerEndorsement::count());
+        $this->assertFalse(ActivityLog::where('subject_type', Endorsement::class)->exists());
+    }
+
+    #[Test]
+    public function a_failed_local_write_never_reaches_the_division_api(): void
+    {
+        $user = User::factory()->create();
+        $director = $this->createDirector();
+        $rating = Rating::factory()->create();
+        $area = Area::factory()->create();
+        DivisionApi::shouldReceive('assignExaminer')->never();
+        DB::listen(function (QueryExecuted $query): void {
+            if (str_contains($query->sql, 'insert into "area_endorsement"')) {
+                throw new \RuntimeException('Could not write the areas');
+            }
+        });
+
+        $this->actingAs($director)
+            ->post(route('endorsements.store'), [
+                'endorsementType' => ExaminerEndorsement::TYPE,
+                'user' => $user->id,
+                'ratingGRP' => $rating->id,
+                'areas' => [$area->id],
+            ])
+            ->assertServerError();
+
+        $this->assertSame(0, ExaminerEndorsement::count());
+    }
+
+    #[Test]
     public function the_examiner_list_shows_current_examiner_endorsements_only(): void
     {
         $fixtures = $this->createEndorsementFixtures();
@@ -235,7 +289,7 @@ class ExaminerEndorsementTest extends TestCase
         $this->actingAs($this->createDirector())
             ->get(route('endorsements.examiners'))
             ->assertOk()
-            ->assertViewHas('endorsements', fn ($endorsements): bool => collect($endorsements)->pluck('id')->all() === [
+            ->assertViewHas('endorsements', fn (Collection $endorsements): bool => $endorsements->pluck('id')->all() === [
                 $fixtures['EXAMINER revoked:0 expired:0']->id,
             ]);
     }

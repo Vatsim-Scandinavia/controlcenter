@@ -24,6 +24,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class EndorsementController extends Controller
 {
@@ -238,26 +239,32 @@ class EndorsementController extends Controller
                 'ratingGRP' => 'required|integer|exists:App\Models\Rating,id',
                 'areas' => 'required',
             ]);
-            $user = User::find($data['user']);
 
-            // Check if already holding examiner endorsement
-            if ($user->examinerEndorsements()->current()->exists()) {
-                return back()->withInput()->withErrors($user->name . ' has already an ' . $endorsementType . ' endorsement. Revoke it first, to create a new one.');
-            }
+            $endorsement = DB::transaction(function () use ($endorsementType, $data): Endorsement {
+                // Lock the user so that a simultaneous request waits here, and then finds this endorsement
+                $user = User::lockForUpdate()->findOrFail($data['user']);
 
-            // All clear, let's start by attemping the insertion to the API
-            $rating = Rating::find($data['ratingGRP']);
-            $response = DivisionApi::assignExaminer($user, $rating, Auth::id());
-            if ($response && $response->failed()) {
-                return back()->withErrors(DivisionApiError::message($response));
-            }
+                // Check if already holding examiner endorsement
+                if ($user->examinerEndorsements()->current()->exists()) {
+                    throw ValidationException::withMessages(['user' => $user->name . ' has already an ' . $endorsementType . ' endorsement. Revoke it first, to create a new one.']);
+                }
 
-            // All clear, create endorsement
-            $endorsement = $this->createEndorsementModel($endorsementType, $user);
+                $endorsement = $this->createEndorsementModel($endorsementType, $user);
 
-            // Attach ratings and areas
-            $endorsement->ratings()->save(Rating::find($data['ratingGRP']));
-            $endorsement->areas()->saveMany(Area::find($data['areas']));
+                // Attach ratings and areas
+                $rating = Rating::find($data['ratingGRP']);
+                $endorsement->ratings()->save($rating);
+                $endorsement->areas()->saveMany(Area::find($data['areas']));
+
+                // Call the API last: if it fails we can undo our own changes, but we can't undo the API's
+                $response = DivisionApi::assignExaminer($user, $rating, Auth::id());
+                if ($response && $response->failed()) {
+                    throw ValidationException::withMessages(['user' => DivisionApiError::message($response)]);
+                }
+
+                return $endorsement;
+            });
+            $user = $endorsement->user;
 
             ActivityLogService::warning(LogName::Endorsement, 'Created ' . $endorsementType . ' endorsement ' .
             ' ― User: ' . $endorsement->user_id .
