@@ -7,6 +7,7 @@ use App\Helpers\LogName;
 use App\Helpers\TrainingStatus;
 use App\Models\Area;
 use App\Models\Endorsement;
+use App\Models\ExaminerEndorsement;
 use App\Models\Position;
 use App\Models\Rating;
 use App\Models\User;
@@ -64,7 +65,7 @@ class EndorsementController extends Controller
      */
     public function indexExaminers()
     {
-        $endorsements = Endorsement::where('type', 'EXAMINER')->where('revoked', false)->get();
+        $endorsements = ExaminerEndorsement::current()->with('user', 'ratings', 'areas')->get();
         $areas = Area::all();
 
         return view('endorsements.examiners', compact('endorsements', 'areas'));
@@ -229,7 +230,7 @@ class EndorsementController extends Controller
             $user->notify(new EndorsementCreatedNotification($endorsement));
 
             return redirect()->intended(route('user.show', $user->id))->withSuccess($user->name . '\'s solo endorsement successfully created. E-mail confirmation sent to the student.');
-        } elseif ($endorsementType == 'EXAMINER') {
+        } elseif ($endorsementType == ExaminerEndorsement::TYPE) {
             // Examiner endorsement
 
             $data = request()->validate([
@@ -240,7 +241,7 @@ class EndorsementController extends Controller
             $user = User::find($data['user']);
 
             // Check if already holding examiner endorsement
-            if ($user->hasActiveEndorsement($endorsementType)) {
+            if ($user->examinerEndorsements()->current()->exists()) {
                 return back()->withInput()->withErrors($user->name . ' has already an ' . $endorsementType . ' endorsement. Revoke it first, to create a new one.');
             }
 
@@ -319,7 +320,7 @@ class EndorsementController extends Controller
             return redirect()->back()->withErrors($user->name . "'s " . $endorsement->type . ' endorsement is already revoked.');
         }
 
-        if ($endorsement->type == 'EXAMINER') {
+        if ($endorsement->type == ExaminerEndorsement::TYPE) {
             $response = DivisionApi::removeExaminer($user, $endorsement, Auth::id());
             if ($response && $response->failed()) {
                 return back()->withErrors(DivisionApiError::message($response));
@@ -397,7 +398,11 @@ class EndorsementController extends Controller
      */
     private function createEndorsementModel($endorsementType, User $user, $valid_to = null)
     {
-        $endorsement = $endorsementType == VisitingEndorsement::TYPE ? new VisitingEndorsement : new Endorsement;
+        $endorsement = match ($endorsementType) {
+            VisitingEndorsement::TYPE => new VisitingEndorsement,
+            ExaminerEndorsement::TYPE => new ExaminerEndorsement,
+            default => new Endorsement,
+        };
         $endorsement->user_id = $user->id;
         $endorsement->type = $endorsementType;
         $endorsement->valid_from = now()->format('Y-m-d H:i:s');

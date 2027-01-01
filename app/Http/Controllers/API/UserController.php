@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\TrainingController;
 use App\Models\Area;
 use App\Models\Endorsement;
+use App\Models\ExaminerEndorsement;
 use App\Models\User;
 use App\Models\VisitingEndorsement;
 use App\Services\AtcActivityService;
@@ -148,7 +149,7 @@ class UserController extends Controller
         // Endorsements
         if ($paramIncludeEndorsements) {
             foreach ($returnUsers as $user) {
-                $user->endorsements = $this->mapEndorsements($user->endorsements->whereIn('type', ['EXAMINER', 'FACILITY', 'SOLO', VisitingEndorsement::TYPE])->where('expired', false)->where('revoked', false));
+                $user->endorsements = $this->mapEndorsements($user->endorsements->whereIn('type', [ExaminerEndorsement::TYPE, 'FACILITY', 'SOLO', VisitingEndorsement::TYPE])->where('expired', false)->where('revoked', false));
             }
         }
 
@@ -247,7 +248,7 @@ class UserController extends Controller
                 case VisitingEndorsement::TYPE:
                     array_push($returnData['visiting'], $this->mapEndorsementDetails($endorsement, $endorsement->type));
                     break;
-                case 'EXAMINER':
+                case ExaminerEndorsement::TYPE:
                     array_push($returnData['examiner'], $this->mapEndorsementDetails($endorsement, $endorsement->type));
                     break;
                 case 'SOLO':
@@ -288,7 +289,7 @@ class UserController extends Controller
                 $returnData['rating'] = $endorsement->ratings->first()->name;
                 $returnData['areas'] = $endorsement->areas->pluck('name');
                 break;
-            case 'EXAMINER':
+            case ExaminerEndorsement::TYPE:
                 $returnData['rating'] = $endorsement->ratings->first()->name;
                 $returnData['areas'] = $endorsement->areas->pluck('name');
                 break;

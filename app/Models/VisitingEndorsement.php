@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * A Visiting endorsement: it makes a controller outside the division a
@@ -41,56 +40,6 @@ class VisitingEndorsement extends Endorsement
     public function getMorphClass(): string
     {
         return (new Endorsement)->getMorphClass();
-    }
-
-    /**
-     * The pivot tables are named after Endorsement, so name them here.
-     */
-    public function areas(): BelongsToMany
-    {
-        return $this->belongsToMany(Area::class, 'area_endorsement', 'endorsement_id');
-    }
-
-    /**
-     * The rating the endorsement is issued for.
-     */
-    public function ratings(): BelongsToMany
-    {
-        return $this->belongsToMany(Rating::class, 'endorsement_rating', 'endorsement_id');
-    }
-
-    /**
-     * Positions linked to the endorsement. Visiting endorsements use none today.
-     */
-    public function positions(): BelongsToMany
-    {
-        return $this->belongsToMany(Position::class, 'endorsement_position', 'endorsement_id');
-    }
-
-    /**
-     * Whether the endorsement is neither revoked nor expired. Matches scopeCurrent().
-     */
-    public function isCurrent(): bool
-    {
-        return ! $this->revoked && ! $this->expired;
-    }
-
-    /**
-     * Whether the endorsement covers the area.
-     */
-    public function coversArea(Area $area): bool
-    {
-        return $this->areas->contains('id', $area->id);
-    }
-
-    /**
-     * Endorsements that are neither revoked nor expired. Matches isCurrent().
-     *
-     * @param  Builder<self>  $query
-     */
-    public function scopeCurrent(Builder $query): void
-    {
-        $query->unrevoked()->where($query->qualifyColumn('expired'), false);
     }
 
     /**

@@ -107,6 +107,16 @@ class User extends Authenticatable
         return $this->hasMany(VisitingEndorsement::class);
     }
 
+    /**
+     * The user's Examiner endorsements, current or not.
+     *
+     * @return HasMany<ExaminerEndorsement, $this>
+     */
+    public function examinerEndorsements(): HasMany
+    {
+        return $this->hasMany(ExaminerEndorsement::class);
+    }
+
     public function trainings()
     {
         return $this->hasMany(Training::class);
@@ -446,24 +456,15 @@ class User extends Authenticatable
     }
 
     /**
-     * Return if user is an examiner
-     *
-     * @return bool
+     * Return if the user holds a current Examiner endorsement, optionally
+     * one that covers the area.
      */
-    public function isExaminer(?Area $area = null)
+    public function isExaminer(?Area $area = null): bool
     {
-        $query = $this->endorsements()
-            ->where('type', 'EXAMINER')
-            ->where('revoked', false)
-            ->where('expired', false);
-
-        if ($area === null) {
-            return $query->exists();
-        }
-
-        return $query->whereHas('areas', function ($q) use ($area) {
-            $q->where('areas.id', $area->id);
-        })->exists();
+        return $this->examinerEndorsements()
+            ->current()
+            ->when($area, fn (Builder $query, Area $area) => $query->coveringArea($area))
+            ->exists();
     }
 
     public function hasPermission(string $permission, ?Area $area = null): bool

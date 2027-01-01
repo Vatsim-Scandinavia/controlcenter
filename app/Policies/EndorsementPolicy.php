@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\Endorsement;
+use App\Models\ExaminerEndorsement;
 use App\Models\User;
 use App\Models\VisitingEndorsement;
 use Illuminate\Auth\Access\HandlesAuthorization;
@@ -32,7 +33,7 @@ class EndorsementPolicy
             return $user->hasPermission('endorsements.visiting.manage');
         }
 
-        if ($type == 'EXAMINER') {
+        if ($type == ExaminerEndorsement::TYPE) {
             return $user->hasPermission('endorsements.examiner.manage');
         }
 
@@ -56,7 +57,7 @@ class EndorsementPolicy
             return $user->hasPermission('endorsements.visiting.delete');
         }
 
-        if ($endorsement->type == 'EXAMINER') {
+        if ($endorsement->type == ExaminerEndorsement::TYPE) {
             return $user->hasPermission('endorsements.examiner.delete');
         }
 
