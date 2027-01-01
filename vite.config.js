@@ -45,6 +45,7 @@ export default () => {
                     "/resources/js/theme.js",
                     "/resources/js/vue.js",
                     "/resources/js/easymde.js",
+                    "/resources/js/report-editor.ts",
                     "/resources/sass/easymde.scss",
                     "/resources/js/chart.js",
                     "/resources/js/flatpickr.js",

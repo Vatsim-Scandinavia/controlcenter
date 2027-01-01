@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class File extends Model
 {
@@ -24,13 +25,13 @@ class File extends Model
     }
 
     /**
-     * Get the training report attachment to which the file is used
+     * Get the attachments that use the file. The same image can be used in several reports.
      *
-     * @return |null
+     * @return HasMany<TrainingObjectAttachment, $this>
      */
-    public function getTrainingReportAttachmentAttribute()
+    public function attachments(): HasMany
     {
-        return count(TrainingObjectAttachment::where('file_id', $this->id)->get()) != 0 ? TrainingObjectAttachment::where('file_id', $this->id)->first() : null;
+        return $this->hasMany(TrainingObjectAttachment::class);
     }
 
     /**

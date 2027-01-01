@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class TrainingReport extends TrainingObject
@@ -37,6 +38,18 @@ class TrainingReport extends TrainingObject
     public function getActivityDateAttribute()
     {
         return $this->published_at ?? $this->created_at;
+    }
+
+    /**
+     * The attachments to list below the report, leaving out those already shown in its text.
+     *
+     * @return Collection<int, TrainingObjectAttachment>
+     */
+    public function getListedAttachmentsAttribute(): Collection
+    {
+        return $this->attachments->reject(
+            fn (TrainingObjectAttachment $attachment) => str_contains($this->content . "\n" . $this->contentimprove, '/files/' . $attachment->file_id)
+        );
     }
 
     public function path()

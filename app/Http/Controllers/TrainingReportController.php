@@ -87,6 +87,7 @@ class TrainingReportController extends Controller
 
         // Add attachments
         TrainingObjectAttachmentController::saveAttachments($request, $report);
+        TrainingObjectAttachmentController::attachInlineFiles($report);
 
         // Notify student of new training request if it's not a draft
         if ($report->draft != true && $training->user->setting_notify_newreport) {
@@ -149,6 +150,7 @@ class TrainingReportController extends Controller
         (isset($data['draft'])) ? $data['draft'] = true : $data['draft'] = false;
 
         $report->update($data);
+        TrainingObjectAttachmentController::attachInlineFiles($report);
 
         // Notify student when the report is first published (published_at just stamped)
         if ($report->wasChanged('published_at') && $report->training->user->setting_notify_newreport) {

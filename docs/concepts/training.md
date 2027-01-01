@@ -45,6 +45,7 @@ Add a comment to the training timeline to explain where the training stands, suc
 ### Write reports
 
 Write a training report for a session, and an exam report for an examination attached to the training.
+Add images to a training report by dropping, pasting or selecting them in the editor, then drag them to move or resize them.
 
 ## For Training Staff
 

@@ -56,11 +56,11 @@
             <div class="card-body">
 
                 <div>
-                    @if(count($report->attachments) == 0)
+                    @if($report->listedAttachments->isEmpty())
                         <i>This report has no attachments.</i>
                     @endif
 
-                    @foreach($report->attachments as $attachment)
+                    @foreach($report->listedAttachments as $attachment)
                         <div data-id="{{ $attachment->id }}">
                             <a href="{{ route('training.object.attachment.show', ['attachment' => $attachment]) }}" target="_blank">
                                 {{ $attachment->file->name }}

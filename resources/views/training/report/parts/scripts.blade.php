@@ -25,25 +25,13 @@
 </script>
 
 <!-- Markdown Editor -->
-@vite(['resources/js/easymde.js', 'resources/sass/easymde.scss'])
+@vite(['resources/js/report-editor.ts', 'resources/sass/easymde.scss'])
 <script>
     document.addEventListener("DOMContentLoaded", function () {
-        var simplemde1 = new EasyMDE({
-            element: document.getElementById("contentBox"),
-            status: false,
-            toolbar: ["bold", "italic", "heading-3", "|", "quote", "unordered-list", "ordered-list", "|", "link", "preview", "side-by-side", "fullscreen", "|", "guide"],
-            insertTexts: {
-                link: ["[","](link)"],
-            }
-        });
-        var simplemde2 = new EasyMDE({
-            element: document.getElementById("contentimprove"),
-            status: false,
-            toolbar: ["bold", "italic", "heading-3", "|", "quote", "unordered-list", "ordered-list", "|", "link", "preview", "side-by-side", "fullscreen", "|", "guide"],
-            insertTexts: {
-                link: ["[","](link)"],
-            }
-        });
+        // Without an upload URL, images already in the report can still be moved and resized.
+        var imageUploadUrl = {{ Js::from(auth()->user()->can('create', \App\Models\File::class) ? route('file.store') : null) }};
+        var simplemde1 = createReportEditor(document.getElementById("contentBox"), imageUploadUrl);
+        var simplemde2 = createReportEditor(document.getElementById("contentimprove"), imageUploadUrl);
 
         // Snapshot initial editor state so we only warn on genuine changes.
         var initialContent = simplemde1.value();
