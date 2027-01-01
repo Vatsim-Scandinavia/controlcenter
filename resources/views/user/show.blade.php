@@ -385,7 +385,7 @@
                                                 <td>{{ $endorsement->revokedBy?->name ?? 'System' }}</td>
                                             </tr>
                                         @endif
-                                    @elseif($endorsement->type == "EXAMINER")
+                                    @elseif($endorsement->type == \App\Models\ExaminerEndorsement::TYPE)
                                         <tr>
                                             <th>Examining</th>
                                             <td>{{ $endorsement->ratings->first()->name }}</td>

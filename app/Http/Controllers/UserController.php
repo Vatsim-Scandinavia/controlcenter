@@ -9,6 +9,7 @@ use App\Helpers\Vatsim;
 use App\Http\Requests\StatisticsSessionsRequest;
 use App\Models\Area;
 use App\Models\AtcActivity;
+use App\Models\ExaminerEndorsement;
 use App\Models\TrainingExamination;
 use App\Models\TrainingReport;
 use App\Models\User;
@@ -140,7 +141,7 @@ class UserController extends Controller
 
         $trainings = $user->trainings;
         $types = TrainingController::$types;
-        $endorsements = $user->endorsements->whereIn('type', ['EXAMINER', 'FACILITY', 'SOLO', VisitingEndorsement::TYPE])->sortBy([['expired', 'asc'], ['revoked', 'asc']]);
+        $endorsements = $user->endorsements->whereIn('type', [ExaminerEndorsement::TYPE, 'FACILITY', 'SOLO', VisitingEndorsement::TYPE])->sortBy([['expired', 'asc'], ['revoked', 'asc']]);
 
         // Get hours and grace per area. The total only adds areas where the user's activity counts.
         $atcActivityHours = [];

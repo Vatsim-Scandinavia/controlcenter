@@ -57,7 +57,7 @@
                             </label>
                         </div>
 
-                        @can('create', [\App\Models\Endorsement::class, 'EXAMINER'])
+                        @can('create', [\App\Models\Endorsement::class, \App\Models\ExaminerEndorsement::TYPE])
                             <div class="form-check form-check-inline">
                                 <input class="form-check-input" type="radio" name="endorsementType" id="endorsementTypeExaminer" value="EXAMINER" v-model="endorsementType" v-on:change="updateButtonText">
                                 <label class="form-check-label" for="endorsementTypeExaminer">
